@@ -4048,7 +4048,10 @@ adminDashboardRouter.get(
     const todayBookings = scopedBookings.filter((b) => b.dateIso === todayIso && b.status !== "cancelled").sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
     const pendingBookingsCount = scopedBookings.filter((b) => b.status === "pending").length;
     const currentMonthPrefix = todayIso.slice(0, 7);
-    const newPatientsThisMonth = patients.filter((p) => (p.createdAt || "").startsWith(currentMonthPrefix)).length;
+    const newPatientsThisMonth = patients.filter((p) => {
+      const createdStr = p.createdAt ? String(p.createdAt) : "";
+      return createdStr.startsWith(currentMonthPrefix);
+    }).length;
     const monthIncome = transactions.filter((t) => t.type === "income" && t.dateIso.startsWith(currentMonthPrefix)).reduce((sum, t) => sum + t.amount, 0);
     const monthExpense = transactions.filter((t) => t.type === "expense" && t.dateIso.startsWith(currentMonthPrefix)).reduce((sum, t) => sum + t.amount, 0);
     const now = /* @__PURE__ */ new Date();

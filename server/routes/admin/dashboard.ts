@@ -42,7 +42,10 @@ adminDashboardRouter.get(
     const pendingBookingsCount = scopedBookings.filter((b) => b.status === "pending").length;
 
     const currentMonthPrefix = todayIso.slice(0, 7);
-    const newPatientsThisMonth = patients.filter((p) => (p.createdAt || "").startsWith(currentMonthPrefix)).length;
+    const newPatientsThisMonth = patients.filter((p) => {
+      const createdStr = p.createdAt ? String(p.createdAt) : "";
+      return createdStr.startsWith(currentMonthPrefix);
+    }).length;
 
     const monthIncome = transactions
       .filter((t) => t.type === "income" && t.dateIso.startsWith(currentMonthPrefix))
