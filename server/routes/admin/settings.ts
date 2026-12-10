@@ -12,12 +12,14 @@ import { hashPassword, requireStaff, type AuthenticatedRequest } from "../../mid
 import { AppError, asyncHandler } from "../../middleware/errors";
 import { validateBody } from "../../middleware/validate";
 import { sanitizeHtmlContent } from "../../services/sanitize";
+import { connectDB, getDbInfo } from "../../db";
 import {
   createStaffUser,
   deleteStaffUser,
   exportFullBackup,
   generateId,
   getAiSettings,
+  getDatabaseCounts,
   getSiteSettings,
   importFullBackup,
   listActivityLogs,
@@ -30,6 +32,47 @@ import {
 } from "../../store";
 
 export const adminSettingsRouter = Router();
+
+adminSettingsRouter.get(
+  "/database",
+  requireStaff(["admin"]),
+  asyncHandler(async (_req, res) => {
+    const info = getDbInfo();
+    const counts = await getDatabaseCounts();
+    res.json({
+      data: {
+        info,
+        counts
+      }
+    });
+  })
+);
+
+adminSettingsRouter.post(
+  "/database/reconnect",
+  requireStaff(["admin"]),
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    await connectDB(true);
+    const info = getDbInfo();
+    const counts = await getDatabaseCounts();
+
+    await logActivity({
+      actorId: req.staffUser!.sub,
+      actorUsername: req.staffUser!.username,
+      actorRole: req.staffUser!.role,
+      action: "RECONNECT_DATABASE",
+      entity: "database",
+      details: `mode=${info.mode}, connected=${info.connected}`
+    });
+
+    res.json({
+      data: {
+        info,
+        counts
+      }
+    });
+  })
+);
 
 const ALLOWED_IMAGE_MIME = new Map<string, string>([
   ["image/jpeg", "jpg"],

@@ -11,7 +11,7 @@ var globalForMongoose = globalThis;
 var cache = globalForMongoose.__dentflowMongooseCache ?? {
   conn: null,
   promise: null,
-  failed: false
+  lastAttemptAt: 0
 };
 globalForMongoose.__dentflowMongooseCache = cache;
 function isDbConnected() {
@@ -20,38 +20,54 @@ function isDbConnected() {
 function isUsingMemoryFallback() {
   return !isDbConnected();
 }
-async function connectDB() {
+function getDbInfo() {
+  const ready = mongoose.connection.readyState;
+  const isConn = ready === 1;
+  return {
+    connected: isConn,
+    mode: isConn ? "mongodb" : "memory",
+    host: isConn ? mongoose.connection.host : void 0,
+    dbName: isConn ? mongoose.connection.name : void 0,
+    readyState: ready
+  };
+}
+async function connectDB(forceRetry = false) {
   if (isDbConnected()) return true;
   const uri = process.env.MONGODB_URI?.trim();
   const isProdVercel = process.env.NODE_ENV === "production" && process.env.VERCEL === "1";
   if (!uri) {
     if (isProdVercel) {
-      console.error("[DentFlow] MONGODB_URI is missing in production environment.");
+      console.warn("[DentFlow] MONGODB_URI is not set in environment variables. Running in-memory mode.");
     }
     return false;
   }
   if (!uri.startsWith("mongodb://") && !uri.startsWith("mongodb+srv://")) {
-    console.warn("[DentFlow] Invalid MONGODB_URI scheme.");
+    console.warn("[DentFlow] Invalid MONGODB_URI scheme. Must start with mongodb:// or mongodb+srv://");
     return false;
   }
-  if (cache.failed && !cache.promise) {
+  const now = Date.now();
+  if (!forceRetry && cache.lastAttemptAt && now - cache.lastAttemptAt < 3e3 && !cache.promise) {
     return false;
   }
+  cache.lastAttemptAt = now;
   try {
     if (!cache.promise) {
       cache.promise = mongoose.connect(uri, {
         maxPoolSize: 10,
-        serverSelectionTimeoutMS: 5e3,
-        socketTimeoutMS: 2e4
+        minPoolSize: 1,
+        serverSelectionTimeoutMS: 1e4,
+        socketTimeoutMS: 45e3,
+        family: 4
+        // Prefer IPv4 for cloud serverless stability
       });
     }
     cache.conn = await cache.promise;
-    cache.failed = false;
+    console.log(`[DentFlow] MongoDB connected successfully to database: "${mongoose.connection.name}" on host: "${mongoose.connection.host}"`);
     return isDbConnected();
   } catch (err) {
     cache.promise = null;
-    cache.failed = true;
-    console.warn("[DentFlow] MongoDB connection unavailable; using dev in-memory fallback:", err.message);
+    cache.conn = null;
+    console.warn("[DentFlow] MongoDB connection attempt failed; falling back to memory mode:", err.message);
     return false;
   }
 }
@@ -901,6 +917,7 @@ async function sendSms(phone, message) {
 
 // server/store.ts
 import crypto2 from "node:crypto";
+import mongoose18 from "mongoose";
 
 // src/types.ts
 var UNIVERSAL_TO_FDI_MAP = {
@@ -2339,14 +2356,112 @@ function generateId(prefix) {
 }
 function stripMongoFields(doc) {
   const copy = { ...doc };
+  if (!copy.id && copy._id) {
+    copy.id = String(copy._id);
+  }
   delete copy._id;
   delete copy.__v;
   return copy;
+}
+async function migrateLegacyDataIfPresent() {
+  if (!isDbConnected() || !mongoose18.connection.db) return;
+  const db = mongoose18.connection.db;
+  try {
+    const modelsToBackfill = [
+      PatientModel,
+      BookingModel,
+      ServiceModel,
+      DoctorModel,
+      ArticleModel,
+      TestimonialModel,
+      TransactionModel,
+      InvoiceModel,
+      FaqModel,
+      ContactMessageModel,
+      StaffUserModel
+    ];
+    for (const m of modelsToBackfill) {
+      try {
+        await m.updateMany({ id: { $exists: false } }, [{ $set: { id: { $toString: "$_id" } } }]);
+      } catch {
+      }
+    }
+    const collections = await db.listCollections().toArray();
+    const legacyCol = collections.find(
+      (c) => /^(clinic_?states?|clinicstate|dentflow_?state)$/i.test(c.name)
+    );
+    if (legacyCol) {
+      const legacyDoc = await db.collection(legacyCol.name).findOne({});
+      if (legacyDoc) {
+        console.log(`[DentFlow Migration] Detected legacy clinic state in "${legacyCol.name}". Preserving data...`);
+        if (Array.isArray(legacyDoc.patients) && legacyDoc.patients.length > 0) {
+          for (const rawPat of legacyDoc.patients) {
+            const patId = String(rawPat.id || rawPat._id || generateId("pat"));
+            const exists = await PatientModel.findOne({ $or: [{ id: patId }, { phone: rawPat.phone }] });
+            if (!exists) {
+              await PatientModel.create({
+                ...rawPat,
+                id: patId,
+                dentalChart: migrateUniversalToFdi(rawPat.dentalChart || {})
+              });
+            }
+          }
+        }
+        if (Array.isArray(legacyDoc.bookings) && legacyDoc.bookings.length > 0) {
+          for (const rawBk of legacyDoc.bookings) {
+            const bkId = String(rawBk.id || rawBk._id || generateId("bk"));
+            const exists = await BookingModel.findOne({ $or: [{ id: bkId }, { trackingCode: rawBk.trackingCode }] });
+            if (!exists) {
+              await BookingModel.create({ ...rawBk, id: bkId });
+            }
+          }
+        }
+        if (Array.isArray(legacyDoc.transactions) && legacyDoc.transactions.length > 0) {
+          for (const rawTx of legacyDoc.transactions) {
+            const txId = String(rawTx.id || rawTx._id || generateId("tx"));
+            const exists = await TransactionModel.findOne({ id: txId });
+            if (!exists) {
+              await TransactionModel.create({ ...rawTx, id: txId });
+            }
+          }
+        }
+        if (Array.isArray(legacyDoc.invoices) && legacyDoc.invoices.length > 0) {
+          for (const rawInv of legacyDoc.invoices) {
+            const invId = String(rawInv.id || rawInv._id || generateId("inv"));
+            const exists = await InvoiceModel.findOne({ id: invId });
+            if (!exists) {
+              await InvoiceModel.create({ ...rawInv, id: invId });
+            }
+          }
+        }
+        if (Array.isArray(legacyDoc.messages) && legacyDoc.messages.length > 0) {
+          for (const rawMsg of legacyDoc.messages) {
+            const msgId = String(rawMsg.id || rawMsg._id || generateId("msg"));
+            const exists = await ContactMessageModel.findOne({ id: msgId });
+            if (!exists) {
+              await ContactMessageModel.create({ ...rawMsg, id: msgId });
+            }
+          }
+        }
+        if (legacyDoc.siteSettings) {
+          await ConfigModel.updateOne(
+            { key: "siteSettings" },
+            { $setOnInsert: { key: "siteSettings", value: legacyDoc.siteSettings } },
+            { upsert: true }
+          );
+        }
+        console.log(`[DentFlow Migration] Migration from "${legacyCol.name}" completed successfully.`);
+      }
+    }
+  } catch (err) {
+    console.error("[DentFlow Migration] Error checking legacy collections:", err);
+  }
 }
 async function ensureSeeded() {
   if (isDbConnected()) {
     if (!globalForStore.__dentflowSeedPromise) {
       globalForStore.__dentflowSeedPromise = (async () => {
+        await migrateLegacyDataIfPresent();
         const staffCount = await StaffUserModel.countDocuments();
         if (staffCount === 0) {
           const admin = await createInitialAdminUser();
@@ -3230,6 +3345,62 @@ async function importFullBackup(payload) {
   mem.siteSettings = payload.siteSettings;
   mem.aiSettings = payload.aiSettings;
   mem.scheduleSettings = payload.scheduleSettings;
+}
+async function getDatabaseCounts() {
+  await ensureSeeded();
+  if (isDbConnected()) {
+    const [
+      patients,
+      bookings,
+      transactions,
+      invoices,
+      services,
+      doctors,
+      articles,
+      gallery,
+      testimonials,
+      faqs,
+      messages
+    ] = await Promise.all([
+      PatientModel.countDocuments(),
+      BookingModel.countDocuments(),
+      TransactionModel.countDocuments(),
+      InvoiceModel.countDocuments(),
+      ServiceModel.countDocuments(),
+      DoctorModel.countDocuments(),
+      ArticleModel.countDocuments(),
+      GalleryCaseModel.countDocuments(),
+      TestimonialModel.countDocuments(),
+      FaqModel.countDocuments(),
+      ContactMessageModel.countDocuments()
+    ]);
+    return {
+      patients,
+      bookings,
+      transactions,
+      invoices,
+      services,
+      doctors,
+      articles,
+      gallery,
+      testimonials,
+      faqs,
+      messages
+    };
+  }
+  return {
+    patients: mem.patients.length,
+    bookings: mem.bookings.length,
+    transactions: mem.transactions.length,
+    invoices: mem.invoices.length,
+    services: mem.services.length,
+    doctors: mem.doctors.length,
+    articles: mem.articles.length,
+    gallery: mem.gallery.length,
+    testimonials: mem.testimonials.length,
+    faqs: mem.faqs.length,
+    messages: mem.messages.length
+  };
 }
 
 // server/routes/admin/bookings.ts
@@ -4391,6 +4562,43 @@ import crypto3 from "node:crypto";
 import express, { Router as Router6 } from "express";
 import { z as z3 } from "zod";
 var adminSettingsRouter = Router6();
+adminSettingsRouter.get(
+  "/database",
+  requireStaff(["admin"]),
+  asyncHandler(async (_req, res) => {
+    const info = getDbInfo();
+    const counts = await getDatabaseCounts();
+    res.json({
+      data: {
+        info,
+        counts
+      }
+    });
+  })
+);
+adminSettingsRouter.post(
+  "/database/reconnect",
+  requireStaff(["admin"]),
+  asyncHandler(async (req, res) => {
+    await connectDB(true);
+    const info = getDbInfo();
+    const counts = await getDatabaseCounts();
+    await logActivity({
+      actorId: req.staffUser.sub,
+      actorUsername: req.staffUser.username,
+      actorRole: req.staffUser.role,
+      action: "RECONNECT_DATABASE",
+      entity: "database",
+      details: `mode=${info.mode}, connected=${info.connected}`
+    });
+    res.json({
+      data: {
+        info,
+        counts
+      }
+    });
+  })
+);
 var ALLOWED_IMAGE_MIME = /* @__PURE__ */ new Map([
   ["image/jpeg", "jpg"],
   ["image/png", "png"],

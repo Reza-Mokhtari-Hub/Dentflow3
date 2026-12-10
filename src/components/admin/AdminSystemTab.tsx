@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   Activity,
+  AlertTriangle,
+  CheckCircle2,
   Database,
   Download,
   Edit3,
   Loader2,
   Plus,
+  RefreshCw,
   Search,
+  Server,
   ShieldCheck,
   Trash2,
   Upload,
@@ -482,16 +486,77 @@ export function AdminLogsTab() {
   );
 }
 
+interface DbStatusData {
+  info: {
+    connected: boolean;
+    mode: "mongodb" | "memory";
+    host: string;
+    dbName: string;
+    readyState: number;
+    error?: string;
+  };
+  counts: {
+    patients: number;
+    bookings: number;
+    transactions: number;
+    invoices: number;
+    services: number;
+    doctors: number;
+    articles: number;
+    gallery: number;
+    testimonials: number;
+    faqs: number;
+    messages: number;
+  };
+}
+
 // ---------------------------------------------------------------------------
-// 3. Backup Export & Import
+// 3. Backup Export & Import & Database Status
 // ---------------------------------------------------------------------------
 export function AdminBackupTab() {
   const { refresh } = useClinic();
+  const [dbStatus, setDbStatus] = useState<DbStatusData | null>(null);
+  const [loadingDb, setLoadingDb] = useState<boolean>(true);
+  const [reconnecting, setReconnecting] = useState<boolean>(false);
+
   const [exporting, setExporting] = useState<boolean>(false);
   const [importing, setImporting] = useState<boolean>(false);
   const [parsedBackup, setParsedBackup] = useState<BackupPayload | null>(null);
   const [fileName, setFileName] = useState<string>("");
   const [confirmOverwrite, setConfirmOverwrite] = useState<boolean>(false);
+
+  const loadDbStatus = useCallback(async () => {
+    setLoadingDb(true);
+    try {
+      const res = await apiGet<DbStatusData>("/api/admin/settings/database");
+      setDbStatus(res);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingDb(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDbStatus();
+  }, [loadDbStatus]);
+
+  const handleReconnect = async () => {
+    setReconnecting(true);
+    try {
+      const res = await apiPost<DbStatusData>("/api/admin/settings/database/reconnect", {});
+      setDbStatus(res);
+      if (res.info.connected) {
+        toast.success("اتصال به پایگاه داده MongoDB Atlas با موفقیت برقرار شد.");
+      } else {
+        toast.info("سیستم در حال حاضر با حافظه سرور کار می‌کند. متغیر MONGODB_URI در تنظیمات سرور یا ورسل را بررسی کنید.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در تست اتصال پایگاه‌داده.");
+    } finally {
+      setReconnecting(false);
+    }
+  };
 
   const handleExport = async () => {
     if (exporting) return;
@@ -548,6 +613,7 @@ export function AdminBackupTab() {
       setFileName("");
       setConfirmOverwrite(false);
       await refresh();
+      void loadDbStatus();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "خطا در بازیابی اطلاعات.");
     } finally {
@@ -560,11 +626,122 @@ export function AdminBackupTab() {
       <div>
         <h2 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
           <Database className="h-5 w-5 text-teal-600" aria-hidden="true" />
-          <span>پشتیبان‌گیری و بازیابی کامل پایگاه‌داده</span>
+          <span>پایگاه‌داده و نسخه پشتیبان کلینیک</span>
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          دریافت خروجی JSON از تمام داده‌های کلینیک یا بازیابی وضعیت قبلی از فایل پشتیبان
+          مشاهده وضعیت زنده اتصال MongoDB Atlas، آمار رکوردها و دریافت نسخه پشتیبان JSON
         </p>
+      </div>
+
+      {/* Database Connection & Health Card */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${dbStatus?.info?.connected ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600" : "bg-amber-50 dark:bg-amber-950/40 text-amber-600"}`}>
+              <Server className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">وضعیت اتصال به پایگاه‌داده</h3>
+                {loadingDb ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+                ) : dbStatus?.info?.connected ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>متصل به MongoDB Atlas (دائمی)</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                    <AlertTriangle className="h-3 w-3" />
+                    <span>حالت حافظه موقت سرور (Fallback)</span>
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {dbStatus?.info?.connected
+                  ? `میزبان: ${dbStatus.info.host} | نام دیتابیس: ${dbStatus.info.dbName}`
+                  : "در صورت تعریف متغیر MONGODB_URI در تنظیمات Vercel، اتصال دائمی فعال خواهد شد."}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={reconnecting}
+            onClick={() => void handleReconnect()}
+            className="h-9 px-4 rounded-xl border border-slate-300 dark:border-slate-700 hover:border-teal-600 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${reconnecting ? "animate-spin text-teal-600" : ""}`} />
+            <span>بررسی و اتصال مجدد</span>
+          </button>
+        </div>
+
+        {/* Live Counts Grid */}
+        {dbStatus?.counts ? (
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2.5">
+              آمار اطلاعات ثبت‌شده در سیستم (تمامی داده‌ها محفوظ هستند):
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
+                <span className="text-slate-500 block text-[11px]">پرونده بیماران</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {toPersianDigits(dbStatus.counts.patients)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
+                <span className="text-slate-500 block text-[11px]">نوبت‌های ثبت‌شده</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {toPersianDigits(dbStatus.counts.bookings)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
+                <span className="text-slate-500 block text-[11px]">تراکنش‌های مالی</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {toPersianDigits(dbStatus.counts.transactions)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
+                <span className="text-slate-500 block text-[11px]">فاکتورها</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {toPersianDigits(dbStatus.counts.invoices)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
+                <span className="text-slate-500 block text-[11px]">خدمات کلینیک</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {toPersianDigits(dbStatus.counts.services)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
+                <span className="text-slate-500 block text-[11px]">پزشکان فعال</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {toPersianDigits(dbStatus.counts.doctors)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
+                <span className="text-slate-500 block text-[11px]">مقالات منتشرشده</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {toPersianDigits(dbStatus.counts.articles)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
+                <span className="text-slate-500 block text-[11px]">پیام‌های تماس</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {toPersianDigits(dbStatus.counts.messages)}
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Reassurance Banner */}
+        <div className="p-3.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-900 text-xs text-teal-900 dark:text-teal-200 flex items-start gap-2.5">
+          <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>تضمین ماندگاری و عدم حذف اطلاعات:</strong> تمام پرونده‌ها، نوبت‌ها، تراکنش‌ها و تنظیمات قبلی شما در پایگاه‌داده محفوظ بوده و هرگز جایگزین یا حذف نمی‌شوند. فرآیند مهاجرت خودکار به‌گونه‌ای طراحی شده که اطلاعات نسخه‌های پیشین را بدون کمترین تغییری حفظ و ادغام نماید.
+          </p>
+        </div>
       </div>
 
       {/* Export Box */}

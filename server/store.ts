@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import mongoose from "mongoose";
 import type {
   ActivityLogItem,
   AiSettings,
@@ -143,16 +144,131 @@ export function generateId(prefix: string): string {
 }
 
 function stripMongoFields<T extends Record<string, unknown>>(doc: T): T {
-  const copy = { ...doc };
+  const copy: Record<string, unknown> = { ...doc };
+  if (!copy.id && copy._id) {
+    copy.id = String(copy._id);
+  }
   delete copy._id;
   delete copy.__v;
-  return copy;
+  return copy as T;
+}
+
+export async function migrateLegacyDataIfPresent(): Promise<void> {
+  if (!isDbConnected() || !mongoose.connection.db) return;
+  const db = mongoose.connection.db;
+
+  try {
+    // 1. Backfill missing `id` from `_id` on existing collections
+    const modelsToBackfill: mongoose.Model<any>[] = [
+      PatientModel,
+      BookingModel,
+      ServiceModel,
+      DoctorModel,
+      ArticleModel,
+      TestimonialModel,
+      TransactionModel,
+      InvoiceModel,
+      FaqModel,
+      ContactMessageModel,
+      StaffUserModel
+    ];
+
+    for (const m of modelsToBackfill) {
+      try {
+        await m.updateMany({ id: { $exists: false } }, [{ $set: { id: { $toString: "$_id" } } }]);
+      } catch {
+        // collection might not exist yet
+      }
+    }
+
+    // 2. Check for legacy monolithic clinic state collections
+    const collections = await db.listCollections().toArray();
+    const legacyCol = collections.find((c) =>
+      /^(clinic_?states?|clinicstate|dentflow_?state)$/i.test(c.name)
+    );
+
+    if (legacyCol) {
+      const legacyDoc = await db.collection(legacyCol.name).findOne({});
+      if (legacyDoc) {
+        console.log(`[DentFlow Migration] Detected legacy clinic state in "${legacyCol.name}". Preserving data...`);
+
+        if (Array.isArray(legacyDoc.patients) && legacyDoc.patients.length > 0) {
+          for (const rawPat of legacyDoc.patients) {
+            const patId = String(rawPat.id || rawPat._id || generateId("pat"));
+            const exists = await PatientModel.findOne({ $or: [{ id: patId }, { phone: rawPat.phone }] });
+            if (!exists) {
+              await PatientModel.create({
+                ...rawPat,
+                id: patId,
+                dentalChart: migrateUniversalToFdi(rawPat.dentalChart || {})
+              });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.bookings) && legacyDoc.bookings.length > 0) {
+          for (const rawBk of legacyDoc.bookings) {
+            const bkId = String(rawBk.id || rawBk._id || generateId("bk"));
+            const exists = await BookingModel.findOne({ $or: [{ id: bkId }, { trackingCode: rawBk.trackingCode }] });
+            if (!exists) {
+              await BookingModel.create({ ...rawBk, id: bkId });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.transactions) && legacyDoc.transactions.length > 0) {
+          for (const rawTx of legacyDoc.transactions) {
+            const txId = String(rawTx.id || rawTx._id || generateId("tx"));
+            const exists = await TransactionModel.findOne({ id: txId });
+            if (!exists) {
+              await TransactionModel.create({ ...rawTx, id: txId });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.invoices) && legacyDoc.invoices.length > 0) {
+          for (const rawInv of legacyDoc.invoices) {
+            const invId = String(rawInv.id || rawInv._id || generateId("inv"));
+            const exists = await InvoiceModel.findOne({ id: invId });
+            if (!exists) {
+              await InvoiceModel.create({ ...rawInv, id: invId });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.messages) && legacyDoc.messages.length > 0) {
+          for (const rawMsg of legacyDoc.messages) {
+            const msgId = String(rawMsg.id || rawMsg._id || generateId("msg"));
+            const exists = await ContactMessageModel.findOne({ id: msgId });
+            if (!exists) {
+              await ContactMessageModel.create({ ...rawMsg, id: msgId });
+            }
+          }
+        }
+
+        if (legacyDoc.siteSettings) {
+          await ConfigModel.updateOne(
+            { key: "siteSettings" },
+            { $setOnInsert: { key: "siteSettings", value: legacyDoc.siteSettings } },
+            { upsert: true }
+          );
+        }
+
+        console.log(`[DentFlow Migration] Migration from "${legacyCol.name}" completed successfully.`);
+      }
+    }
+  } catch (err) {
+    console.error("[DentFlow Migration] Error checking legacy collections:", err);
+  }
 }
 
 export async function ensureSeeded(): Promise<void> {
   if (isDbConnected()) {
     if (!globalForStore.__dentflowSeedPromise) {
       globalForStore.__dentflowSeedPromise = (async () => {
+        // Run migration on connected database first to preserve any legacy data
+        await migrateLegacyDataIfPresent();
+
         const staffCount = await StaffUserModel.countDocuments();
         if (staffCount === 0) {
           const admin = await createInitialAdminUser();
@@ -1162,4 +1278,76 @@ export async function importFullBackup(payload: BackupPayload): Promise<void> {
   mem.siteSettings = payload.siteSettings;
   mem.aiSettings = payload.aiSettings;
   mem.scheduleSettings = payload.scheduleSettings;
+}
+
+export interface DatabaseCounts {
+  patients: number;
+  bookings: number;
+  transactions: number;
+  invoices: number;
+  services: number;
+  doctors: number;
+  articles: number;
+  gallery: number;
+  testimonials: number;
+  faqs: number;
+  messages: number;
+}
+
+export async function getDatabaseCounts(): Promise<DatabaseCounts> {
+  await ensureSeeded();
+  if (isDbConnected()) {
+    const [
+      patients,
+      bookings,
+      transactions,
+      invoices,
+      services,
+      doctors,
+      articles,
+      gallery,
+      testimonials,
+      faqs,
+      messages
+    ] = await Promise.all([
+      PatientModel.countDocuments(),
+      BookingModel.countDocuments(),
+      TransactionModel.countDocuments(),
+      InvoiceModel.countDocuments(),
+      ServiceModel.countDocuments(),
+      DoctorModel.countDocuments(),
+      ArticleModel.countDocuments(),
+      GalleryCaseModel.countDocuments(),
+      TestimonialModel.countDocuments(),
+      FaqModel.countDocuments(),
+      ContactMessageModel.countDocuments()
+    ]);
+    return {
+      patients,
+      bookings,
+      transactions,
+      invoices,
+      services,
+      doctors,
+      articles,
+      gallery,
+      testimonials,
+      faqs,
+      messages
+    };
+  }
+
+  return {
+    patients: mem.patients.length,
+    bookings: mem.bookings.length,
+    transactions: mem.transactions.length,
+    invoices: mem.invoices.length,
+    services: mem.services.length,
+    doctors: mem.doctors.length,
+    articles: mem.articles.length,
+    gallery: mem.gallery.length,
+    testimonials: mem.testimonials.length,
+    faqs: mem.faqs.length,
+    messages: mem.messages.length
+  };
 }

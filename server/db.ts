@@ -5,7 +5,7 @@ mongoose.set("bufferCommands", false);
 interface MongooseCache {
   conn: typeof mongoose | null;
   promise: Promise<typeof mongoose> | null;
-  failed: boolean;
+  lastAttemptAt: number;
 }
 
 const globalForMongoose = globalThis as typeof globalThis & {
@@ -15,7 +15,7 @@ const globalForMongoose = globalThis as typeof globalThis & {
 const cache: MongooseCache = globalForMongoose.__dentflowMongooseCache ?? {
   conn: null,
   promise: null,
-  failed: false
+  lastAttemptAt: 0
 };
 
 globalForMongoose.__dentflowMongooseCache = cache;
@@ -28,7 +28,25 @@ export function isUsingMemoryFallback(): boolean {
   return !isDbConnected();
 }
 
-export async function connectDB(): Promise<boolean> {
+export function getDbInfo(): {
+  connected: boolean;
+  mode: "mongodb" | "memory";
+  host?: string;
+  dbName?: string;
+  readyState: number;
+} {
+  const ready = mongoose.connection.readyState;
+  const isConn = ready === 1;
+  return {
+    connected: isConn,
+    mode: isConn ? "mongodb" : "memory",
+    host: isConn ? mongoose.connection.host : undefined,
+    dbName: isConn ? mongoose.connection.name : undefined,
+    readyState: ready
+  };
+}
+
+export async function connectDB(forceRetry = false): Promise<boolean> {
   if (isDbConnected()) return true;
 
   const uri = process.env.MONGODB_URI?.trim();
@@ -36,35 +54,42 @@ export async function connectDB(): Promise<boolean> {
 
   if (!uri) {
     if (isProdVercel) {
-      console.error("[DentFlow] MONGODB_URI is missing in production environment.");
+      console.warn("[DentFlow] MONGODB_URI is not set in environment variables. Running in-memory mode.");
     }
     return false;
   }
 
   if (!uri.startsWith("mongodb://") && !uri.startsWith("mongodb+srv://")) {
-    console.warn("[DentFlow] Invalid MONGODB_URI scheme.");
+    console.warn("[DentFlow] Invalid MONGODB_URI scheme. Must start with mongodb:// or mongodb+srv://");
     return false;
   }
 
-  if (cache.failed && !cache.promise) {
+  const now = Date.now();
+  // Allow retry if forceRetry is requested or at least 3 seconds have passed since last failed attempt
+  if (!forceRetry && cache.lastAttemptAt && now - cache.lastAttemptAt < 3000 && !cache.promise) {
     return false;
   }
+
+  cache.lastAttemptAt = now;
 
   try {
     if (!cache.promise) {
       cache.promise = mongoose.connect(uri, {
         maxPoolSize: 10,
-        serverSelectionTimeoutMS: 5000,
-        socketTimeoutMS: 20000
+        minPoolSize: 1,
+        serverSelectionTimeoutMS: 10000,
+        socketTimeoutMS: 45000,
+        family: 4 // Prefer IPv4 for cloud serverless stability
       });
     }
+
     cache.conn = await cache.promise;
-    cache.failed = false;
+    console.log(`[DentFlow] MongoDB connected successfully to database: "${mongoose.connection.name}" on host: "${mongoose.connection.host}"`);
     return isDbConnected();
   } catch (err) {
     cache.promise = null;
-    cache.failed = true;
-    console.warn("[DentFlow] MongoDB connection unavailable; using dev in-memory fallback:", (err as Error).message);
+    cache.conn = null;
+    console.warn("[DentFlow] MongoDB connection attempt failed; falling back to memory mode:", (err as Error).message);
     return false;
   }
 }
