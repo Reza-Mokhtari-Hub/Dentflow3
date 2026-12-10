@@ -235,10 +235,86 @@ export async function migrateLegacyDataIfPresent(): Promise<void> {
           }
         }
 
+        if (Array.isArray(legacyDoc.services) && legacyDoc.services.length > 0) {
+          for (const srv of legacyDoc.services) {
+            const srvId = String(srv.id || srv._id || generateId("srv"));
+            const exists = await ServiceModel.findOne({ $or: [{ id: srvId }, { slug: srv.slug }] });
+            if (!exists) {
+              await ServiceModel.create({ ...srv, id: srvId });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.doctors) && legacyDoc.doctors.length > 0) {
+          for (const doc of legacyDoc.doctors) {
+            const docId = String(doc.id || doc._id || generateId("doc"));
+            const exists = await DoctorModel.findOne({ $or: [{ id: docId }, { slug: doc.slug }] });
+            if (!exists) {
+              await DoctorModel.create({ ...doc, id: docId });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.articles) && legacyDoc.articles.length > 0) {
+          for (const art of legacyDoc.articles) {
+            const artId = String(art.id || art._id || generateId("art"));
+            const exists = await ArticleModel.findOne({ $or: [{ id: artId }, { slug: art.slug }] });
+            if (!exists) {
+              await ArticleModel.create({ ...art, id: artId });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.gallery) && legacyDoc.gallery.length > 0) {
+          for (const gal of legacyDoc.gallery) {
+            const galId = String(gal.id || gal._id || generateId("gal"));
+            const exists = await GalleryCaseModel.findOne({ id: galId });
+            if (!exists) {
+              await GalleryCaseModel.create({ ...gal, id: galId });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.testimonials) && legacyDoc.testimonials.length > 0) {
+          for (const rev of legacyDoc.testimonials) {
+            const revId = String(rev.id || rev._id || generateId("rev"));
+            const exists = await TestimonialModel.findOne({ id: revId });
+            if (!exists) {
+              await TestimonialModel.create({ ...rev, id: revId });
+            }
+          }
+        }
+
+        if (Array.isArray(legacyDoc.faqs) && legacyDoc.faqs.length > 0) {
+          for (const faq of legacyDoc.faqs) {
+            const faqId = String(faq.id || faq._id || generateId("faq"));
+            const exists = await FaqModel.findOne({ id: faqId });
+            if (!exists) {
+              await FaqModel.create({ ...faq, id: faqId });
+            }
+          }
+        }
+
         if (legacyDoc.siteSettings) {
           await ConfigModel.updateOne(
             { key: "siteSettings" },
             { $setOnInsert: { key: "siteSettings", value: legacyDoc.siteSettings } },
+            { upsert: true }
+          );
+        }
+
+        if (legacyDoc.aiSettings) {
+          await ConfigModel.updateOne(
+            { key: "aiSettings" },
+            { $setOnInsert: { key: "aiSettings", value: legacyDoc.aiSettings } },
+            { upsert: true }
+          );
+        }
+
+        if (legacyDoc.scheduleSettings) {
+          await ConfigModel.updateOne(
+            { key: "scheduleSettings" },
+            { $setOnInsert: { key: "scheduleSettings", value: legacyDoc.scheduleSettings } },
             { upsert: true }
           );
         }
