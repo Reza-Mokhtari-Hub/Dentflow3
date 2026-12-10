@@ -263,61 +263,6 @@ export async function ensureSeeded(): Promise<void> {
           const admin = await createInitialAdminUser();
           await StaffUserModel.create(admin);
         }
-
-        const seededFlag = await ConfigModel.findOne({ key: "seeded" }).lean();
-        if (!seededFlag) {
-          const [srvCount, docCount, artCount, faqCount] = await Promise.all([
-            ServiceModel.countDocuments(),
-            DoctorModel.countDocuments(),
-            ArticleModel.countDocuments(),
-            FaqModel.countDocuments()
-          ]);
-
-          if (srvCount === 0) await ServiceModel.insertMany(SEED_SERVICES);
-          if (docCount === 0) await DoctorModel.insertMany(SEED_DOCTORS);
-          if (artCount === 0) await ArticleModel.insertMany(SEED_ARTICLES);
-          if (faqCount === 0) await FaqModel.insertMany(SEED_FAQS);
-
-          if ((await GalleryCaseModel.countDocuments()) === 0) {
-            await GalleryCaseModel.insertMany(SEED_GALLERY);
-          }
-          if ((await TestimonialModel.countDocuments()) === 0) {
-            await TestimonialModel.insertMany(SEED_TESTIMONIALS);
-          }
-          if ((await PatientModel.countDocuments()) === 0) {
-            await PatientModel.insertMany(SEED_PATIENTS);
-          }
-          if ((await BookingModel.countDocuments()) === 0) {
-            await BookingModel.insertMany(createSeedBookings(getTodayIsoTehran()));
-          }
-          if ((await TransactionModel.countDocuments()) === 0) {
-            await TransactionModel.insertMany(SEED_TRANSACTIONS);
-          }
-          if ((await InvoiceModel.countDocuments()) === 0) {
-            await InvoiceModel.insertMany(SEED_INVOICES);
-          }
-
-          await ConfigModel.updateOne(
-            { key: "siteSettings" },
-            { $setOnInsert: { key: "siteSettings", value: DEFAULT_SITE_SETTINGS } },
-            { upsert: true }
-          );
-          await ConfigModel.updateOne(
-            { key: "aiSettings" },
-            { $setOnInsert: { key: "aiSettings", value: DEFAULT_AI_SETTINGS } },
-            { upsert: true }
-          );
-          await ConfigModel.updateOne(
-            { key: "scheduleSettings" },
-            { $setOnInsert: { key: "scheduleSettings", value: DEFAULT_SCHEDULE_SETTINGS } },
-            { upsert: true }
-          );
-          await ConfigModel.updateOne(
-            { key: "seeded" },
-            { $set: { key: "seeded", value: true } },
-            { upsert: true }
-          );
-        }
       })().catch((err) => {
         globalForStore.__dentflowSeedPromise = undefined;
         throw err;

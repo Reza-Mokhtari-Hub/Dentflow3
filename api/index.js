@@ -1914,108 +1914,6 @@ var SEED_ARTICLES = [
 <p>\u062D\u062F\u0648\u062F \u06F6 \u0633\u0627\u0644\u06AF\u06CC \u0627\u0648\u0644\u06CC\u0646 \u062F\u0646\u062F\u0627\u0646 \u0622\u0633\u06CC\u0627\u06CC \u062F\u0627\u0626\u0645\u06CC \u067E\u0634\u062A \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627\u06CC \u0634\u06CC\u0631\u06CC \u0645\u06CC\u200C\u0631\u0648\u06CC\u062F \u06A9\u0647 \u0628\u0633\u06CC\u0627\u0631\u06CC \u0648\u0627\u0644\u062F\u06CC\u0646 \u0622\u0646 \u0631\u0627 \u0628\u0627 \u062F\u0646\u062F\u0627\u0646 \u0634\u06CC\u0631\u06CC \u0627\u0634\u062A\u0628\u0627\u0647 \u0645\u06CC\u200C\u06AF\u06CC\u0631\u0646\u062F. \u0627\u0646\u062C\u0627\u0645 <strong>\u0641\u06CC\u0634\u0648\u0631\u0633\u06CC\u0644\u0627\u0646\u062A (\u0634\u06CC\u0627\u0631\u067E\u0648\u0634)</strong> \u0631\u0648\u06CC \u0634\u06CC\u0627\u0631\u0647\u0627\u06CC \u0639\u0645\u06CC\u0642 \u0627\u06CC\u0646 \u062F\u0646\u062F\u0627\u0646 \u0648 \u0641\u0644\u0648\u0631\u0627\u06CC\u062F\u062A\u0631\u0627\u067E\u06CC \u062F\u0648\u0631\u0647\u200C\u0627\u06CC \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u062F \u062A\u0627 \u062D\u062F \u0628\u0633\u06CC\u0627\u0631 \u0628\u0627\u0644\u0627\u06CC\u06CC \u0627\u0632 \u067E\u0648\u0633\u06CC\u062F\u06AF\u06CC \u0632\u0648\u062F\u0631\u0633 \u062F\u0646\u062F\u0627\u0646 \u062F\u0627\u0626\u0645\u06CC \u062C\u0644\u0648\u06AF\u06CC\u0631\u06CC \u06A9\u0646\u062F.</p>`
   }
 ];
-var SEED_GALLERY = [
-  {
-    id: "gal-1",
-    title: "\u0637\u0631\u0627\u062D\u06CC \u0644\u0628\u062E\u0646\u062F \u0628\u0627 \u0644\u0645\u06CC\u0646\u062A \u0633\u0631\u0627\u0645\u06CC\u06A9\u06CC \u0641\u0648\u0642\u200C\u0646\u0627\u0632\u06A9",
-    category: "\u0644\u0645\u06CC\u0646\u062A \u0633\u0631\u0627\u0645\u06CC\u06A9\u06CC",
-    serviceId: "srv-laminate",
-    description: "\u0628\u06CC\u0645\u0627\u0631 \u06F3\u06F2 \u0633\u0627\u0644\u0647 \u0628\u0627 \u0634\u06A9\u0627\u06CC\u062A \u0627\u0632 \u0646\u0627\u0647\u0645\u0627\u0647\u0646\u06AF\u06CC \u0648 \u0628\u062F\u0631\u0646\u06AF\u06CC \u0634\u062F\u06CC\u062F \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627 \u06A9\u0647 \u0628\u0627 \u06F1\u06F0 \u0648\u0627\u062D\u062F \u0644\u0645\u06CC\u0646\u062A \u0633\u0631\u0627\u0645\u06CC\u06A9\u06CC \u0622\u0644\u0645\u0627\u0646\u06CC \u0627\u0635\u0644\u0627\u062D \u06AF\u0631\u062F\u06CC\u062F.",
-    beforeUrl: "/images/laminate-before.jpg",
-    afterUrl: "/images/laminate-after.jpg",
-    patientConsentConfirmed: true,
-    isDemo: false,
-    published: true
-  },
-  {
-    id: "gal-2",
-    title: "\u0627\u0635\u0644\u0627\u062D \u0641\u0648\u0627\u0635\u0644 \u062F\u0646\u062F\u0627\u0646\u06CC \u0628\u0627 \u0648\u0646\u06CC\u0631 \u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A IPS",
-    category: "\u0648\u0646\u06CC\u0631 \u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A",
-    serviceId: "srv-composite",
-    description: "\u0628\u0633\u062A\u0646 \u0641\u0648\u0627\u0635\u0644 \u062F\u0646\u062F\u0627\u0646\u06CC (\u062F\u06CC\u0627\u0633\u062A\u0645) \u062F\u0631 \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627\u06CC \u0642\u062F\u0627\u0645\u06CC \u0628\u0627 \u06F8 \u0648\u0627\u062D\u062F \u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A \u0628\u0633\u06CC\u0627\u0631 \u0637\u0628\u06CC\u0639\u06CC \u0628\u0627 \u062D\u0641\u0638 \u0644\u0628\u0647\u200C\u0647\u0627\u06CC \u062A\u0631\u0646\u0633\u0644\u0648\u0633\u0646\u062A \u062F\u0646\u062F\u0627\u0646.",
-    beforeUrl: "/images/composite-before.jpg",
-    afterUrl: "/images/composite-after.jpg",
-    patientConsentConfirmed: true,
-    isDemo: false,
-    published: true
-  },
-  {
-    id: "gal-3",
-    title: "\u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC \u0646\u0627\u0645\u0631\u0626\u06CC \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627\u06CC \u0641\u06A9 \u0628\u0627\u0644\u0627 \u0648 \u067E\u0627\u06CC\u06CC\u0646",
-    category: "\u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC \u062F\u06CC\u062C\u06CC\u062A\u0627\u0644",
-    serviceId: "srv-orthodontics",
-    description: "\u062F\u0631\u0645\u0627\u0646 \u0634\u0644\u0648\u063A\u06CC \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627 \u0628\u0627 \u0627\u0644\u0627\u06CC\u0646\u0631\u0647\u0627\u06CC \u0634\u0641\u0627\u0641 \u0627\u062E\u062A\u0635\u0627\u0635\u06CC \u062F\u0631 \u0645\u062F\u062A \u0632\u0645\u0627\u0646 \u06A9\u0648\u062A\u0627\u0647 \u06F1\u06F1 \u0645\u0627\u0647 \u0628\u062F\u0648\u0646 \u0646\u06CC\u0627\u0632 \u0628\u0647 \u0628\u0631\u0627\u06A9\u062A\u200C\u0647\u0627\u06CC \u0641\u0644\u0632\u06CC.",
-    beforeUrl: "/images/ortho-before.jpg",
-    afterUrl: "/images/ortho-after.jpg",
-    patientConsentConfirmed: true,
-    isDemo: false,
-    published: true
-  },
-  {
-    id: "gal-4",
-    title: "\u0633\u0641\u06CC\u062F \u06A9\u0631\u062F\u0646 \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627 \u0628\u0627 \u062A\u06A9\u0646\u0648\u0644\u0648\u0698\u06CC \u0644\u06CC\u0632\u0631 \u062F\u0627\u06CC\u0648\u062F",
-    category: "\u0628\u0644\u06CC\u0686\u06CC\u0646\u06AF \u0645\u0637\u0628\u06CC",
-    serviceId: "srv-bleaching",
-    description: "\u062C\u0631\u0645\u200C\u06AF\u06CC\u0631\u06CC \u0639\u0645\u06CC\u0642 \u0647\u0645\u0631\u0627\u0647 \u0628\u0627 \u06CC\u06A9 \u062C\u0644\u0633\u0647 \u0628\u0644\u06CC\u0686\u06CC\u0646\u06AF \u067E\u06CC\u0634\u0631\u0641\u062A\u0647 \u0628\u0627 \u0644\u06CC\u0632\u0631 \u0645\u0637\u0628\u06CC \u06A9\u0647 \u0628\u0627\u0639\u062B \u062A\u063A\u06CC\u06CC\u0631 \u0631\u0646\u06AF \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627 \u062A\u0627 \u06F4 \u062F\u0631\u062C\u0647 \u0631\u0648\u0634\u0646\u200C\u062A\u0631 \u0634\u062F.",
-    beforeUrl: "/images/bleaching-before.jpg",
-    afterUrl: "/images/bleaching-after.jpg",
-    patientConsentConfirmed: true,
-    isDemo: false,
-    published: true
-  }
-];
-var SEED_TESTIMONIALS = [
-  {
-    id: "rev-1",
-    name: "\u0633\u0627\u0631\u0627 \u06A9\u0631\u06CC\u0645\u06CC (\u0646\u0645\u0648\u0646\u0647)",
-    treatment: "\u0644\u0645\u06CC\u0646\u062A \u0633\u0631\u0627\u0645\u06CC\u06A9\u06CC",
-    rating: 5,
-    comment: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A \u06A9\u0627\u0645\u0644 \u0642\u0628\u0644 \u0627\u0632 \u0634\u0631\u0648\u0639 \u06A9\u0627\u0631\u060C \u0631\u0639\u0627\u06CC\u062A \u0628\u0647\u062F\u0627\u0634\u062A \u0645\u062D\u06CC\u0637 \u0648 \u0637\u0628\u06CC\u0639\u06CC \u0628\u0648\u062F\u0646 \u0641\u0631\u0645 \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627 \u0628\u0627\u0639\u062B \u0634\u062F \u062A\u062C\u0631\u0628\u0647 \u0628\u0633\u06CC\u0627\u0631 \u062E\u0648\u0628\u06CC \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u0645.",
-    status: "approved",
-    showOnHome: true,
-    isDemo: true,
-    createdAt: "2026-06-18T10:00:00.000Z"
-  },
-  {
-    id: "rev-2",
-    name: "\u0627\u0645\u06CC\u0646 \u0631\u0636\u0627\u06CC\u06CC (\u0646\u0645\u0648\u0646\u0647)",
-    treatment: "\u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u062F\u06CC\u062C\u06CC\u062A\u0627\u0644",
-    rating: 5,
-    comment: "\u0628\u0631\u0646\u0627\u0645\u0647\u200C\u0631\u06CC\u0632\u06CC \u062F\u0642\u06CC\u0642 \u0627\u0633\u06A9\u0646 \u0642\u0628\u0644 \u0627\u0632 \u062C\u0631\u0627\u062D\u06CC \u0648 \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0645\u0646\u0638\u0645 \u062A\u06CC\u0645 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0631 \u0631\u0648\u0632\u0647\u0627\u06CC \u0628\u0639\u062F \u0627\u0632 \u0639\u0645\u0644 \u062E\u06CC\u0644\u06CC \u0622\u0631\u0627\u0645\u0634\u200C\u0628\u062E\u0634 \u0628\u0648\u062F.",
-    status: "approved",
-    showOnHome: true,
-    isDemo: true,
-    createdAt: "2026-06-24T11:30:00.000Z"
-  },
-  {
-    id: "rev-3",
-    name: "\u0646\u06CC\u0644\u0648\u0641\u0631 \u0639\u0628\u0627\u0633\u06CC (\u0646\u0645\u0648\u0646\u0647)",
-    treatment: "\u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC \u0634\u0641\u0627\u0641",
-    rating: 5,
-    comment: "\u0646\u0638\u0645 \u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0648 \u0627\u062D\u062A\u0631\u0627\u0645 \u0628\u0647 \u0648\u0642\u062A \u0645\u0631\u0627\u062C\u0639\u06CC\u0646 \u062F\u0631 \u0627\u06CC\u0646 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u0642\u0627\u0628\u0644 \u062A\u062D\u0633\u06CC\u0646 \u0627\u0633\u062A. \u0628\u062F\u0648\u0646 \u0645\u0639\u0637\u0644\u06CC \u0648\u06CC\u0632\u06CC\u062A \u0634\u062F\u0645.",
-    status: "approved",
-    showOnHome: true,
-    isDemo: true,
-    createdAt: "2026-07-02T14:15:00.000Z"
-  }
-];
-var SEED_FAQS = [
-  { id: "faq-1", category: "\u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0648 \u0647\u0632\u06CC\u0646\u0647\u200C\u0647\u0627", order: 1, active: true, question: "\u0686\u06AF\u0648\u0646\u0647 \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u0645 \u0646\u0648\u0628\u062A \u0622\u0646\u0644\u0627\u06CC\u0646 \u0631\u0632\u0631\u0648 \u06A9\u0646\u0645\u061F", answer: "\u0627\u0632 \u0635\u0641\u062D\u0647 \xAB\u0631\u0632\u0631\u0648 \u0646\u0648\u0628\u062A\xBB\u060C \u062E\u062F\u0645\u062A \u0645\u0648\u0631\u062F \u0646\u0638\u0631\u060C \u067E\u0632\u0634\u06A9\u060C \u062A\u0627\u0631\u06CC\u062E \u0634\u0645\u0633\u06CC \u0648 \u0633\u0627\u0639\u062A \u062E\u0627\u0644\u06CC \u0631\u0627 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F. \u067E\u0633 \u0627\u0632 \u062B\u0628\u062A \u0627\u0637\u0644\u0627\u0639\u0627\u062A\u060C \u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC \u0627\u062E\u062A\u0635\u0627\u0635\u06CC \u0628\u0647 \u0634\u0645\u0627 \u0646\u0645\u0627\u06CC\u0634 \u062F\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F." },
-  { id: "faq-2", category: "\u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0648 \u0647\u0632\u06CC\u0646\u0647\u200C\u0647\u0627", order: 2, active: true, question: "\u0622\u06CC\u0627 \u0627\u0645\u06A9\u0627\u0646 \u067E\u0631\u062F\u0627\u062E\u062A \u0627\u0642\u0633\u0627\u0637\u06CC \u0648\u062C\u0648\u062F \u062F\u0627\u0631\u062F\u061F", answer: "\u0628\u0644\u0647\u060C \u067E\u0633 \u0627\u0632 \u062A\u0639\u06CC\u06CC\u0646 \u0637\u0631\u062D \u062F\u0631\u0645\u0627\u0646 \u0648 \u0645\u0628\u0644\u063A \u0646\u0647\u0627\u06CC\u06CC\u060C \u0628\u062E\u0634\u06CC \u0628\u0647 \u0639\u0646\u0648\u0627\u0646 \u067E\u06CC\u0634\u200C\u067E\u0631\u062F\u0627\u062E\u062A \u0648 \u0645\u0627\u0628\u0642\u06CC \u062F\u0631 \u0627\u0642\u0633\u0627\u0637 \u0645\u0627\u0647\u0627\u0646\u0647 \u0628\u0627 \u0686\u06A9 \u0635\u06CC\u0627\u062F\u06CC \u0642\u0627\u0628\u0644 \u062A\u0633\u0648\u06CC\u0647 \u0627\u0633\u062A. \u062C\u0632\u0626\u06CC\u0627\u062A \u062F\u0631 \u0635\u0641\u062D\u0647 \xAB\u062A\u0639\u0631\u0641\u0647 \u0648 \u0627\u0642\u0633\u0627\u0637\xBB \u0642\u0627\u0628\u0644 \u0645\u062D\u0627\u0633\u0628\u0647 \u0627\u0633\u062A." },
-  { id: "faq-3", category: "\u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0648 \u0647\u0632\u06CC\u0646\u0647\u200C\u0647\u0627", order: 3, active: true, question: "\u0622\u06CC\u0627 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u0628\u0627 \u0628\u06CC\u0645\u0647\u200C\u0647\u0627\u06CC \u062A\u06A9\u0645\u06CC\u0644\u06CC \u0642\u0631\u0627\u0631\u062F\u0627\u062F \u062F\u0627\u0631\u062F\u061F", answer: "\u0628\u0644\u0647\u060C \u0628\u0631\u0627\u06CC \u0628\u06CC\u0645\u0647\u200C\u0647\u0627\u06CC \u0637\u0631\u0641 \u0642\u0631\u0627\u0631\u062F\u0627\u062F \u0648 \u0633\u0627\u06CC\u0631 \u0628\u06CC\u0645\u0647\u200C\u0647\u0627\u06CC \u062A\u06A9\u0645\u06CC\u0644\u06CC \u0641\u0627\u06A9\u062A\u0648\u0631 \u0631\u0633\u0645\u06CC \u0645\u0647\u0631\u0634\u062F\u0647 \u0648 \u06AF\u0648\u0627\u0647\u06CC \u062F\u0631\u0645\u0627\u0646 \u062C\u0647\u062A \u062F\u0631\u06CC\u0627\u0641\u062A \u062E\u0633\u0627\u0631\u062A \u0635\u0627\u062F\u0631 \u0645\u06CC\u200C\u0634\u0648\u062F." },
-  { id: "faq-4", category: "\u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0648 \u0647\u0632\u06CC\u0646\u0647\u200C\u0647\u0627", order: 4, active: true, question: "\u062A\u0627 \u0686\u0647 \u0632\u0645\u0627\u0646\u06CC \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u0645 \u0646\u0648\u0628\u062A \u062E\u0648\u062F \u0631\u0627 \u0644\u063A\u0648 \u06CC\u0627 \u062C\u0627\u0628\u0647\u200C\u062C\u0627 \u06A9\u0646\u0645\u061F", answer: "\u0627\u0632 \u0637\u0631\u06CC\u0642 \u0635\u0641\u062D\u0647 \xAB\u0631\u0647\u06AF\u06CC\u0631\u06CC \u0646\u0648\u0628\u062A\xBB \u0628\u0627 \u0648\u0627\u0631\u062F \u06A9\u0631\u062F\u0646 \u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC \u0648 \u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06CC\u0644 \u062A\u0627 \u06F2\u06F4 \u0633\u0627\u0639\u062A \u067E\u06CC\u0634 \u0627\u0632 \u0632\u0645\u0627\u0646 \u0646\u0648\u0628\u062A \u0627\u0645\u06A9\u0627\u0646 \u0644\u063A\u0648 \u0622\u0646\u0644\u0627\u06CC\u0646 \u0648\u062C\u0648\u062F \u062F\u0627\u0631\u062F." },
-  { id: "faq-5", category: "\u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0648 \u062C\u0631\u0627\u062D\u06CC", order: 5, active: true, question: "\u06A9\u0644 \u0641\u0631\u0622\u06CC\u0646\u062F \u06A9\u0627\u0634\u062A \u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0686\u0642\u062F\u0631 \u0632\u0645\u0627\u0646 \u0645\u06CC\u200C\u0628\u0631\u062F\u061F", answer: "\u062C\u0644\u0633\u0647 \u062C\u0631\u0627\u062D\u06CC \u062D\u062F\u0648\u062F \u06F4\u06F5 \u062A\u0627 \u06F6\u06F0 \u062F\u0642\u06CC\u0642\u0647 \u0637\u0648\u0644 \u0645\u06CC\u200C\u06A9\u0634\u062F. \u067E\u0633 \u0627\u0632 \u0622\u0646 \u0645\u0639\u0645\u0648\u0644\u0627\u064B \u06F2 \u062A\u0627 \u06F4 \u0645\u0627\u0647 \u0628\u0631\u0627\u06CC \u062C\u0648\u0634 \u062E\u0648\u0631\u062F\u0646 \u067E\u0627\u06CC\u0647 \u0628\u0647 \u0627\u0633\u062A\u062E\u0648\u0627\u0646 \u0632\u0645\u0627\u0646 \u0644\u0627\u0632\u0645 \u0627\u0633\u062A \u0648 \u0633\u067E\u0633 \u0642\u0627\u0644\u0628\u200C\u06AF\u06CC\u0631\u06CC \u0648 \u0646\u0635\u0628 \u0631\u0648\u06A9\u0634 \u0627\u0646\u062C\u0627\u0645 \u0645\u06CC\u200C\u0634\u0648\u062F." },
-  { id: "faq-6", category: "\u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0648 \u062C\u0631\u0627\u062D\u06CC", order: 6, active: true, question: "\u0627\u06AF\u0631 \u0627\u0633\u062A\u062E\u0648\u0627\u0646 \u0641\u06A9 \u062A\u062D\u0644\u06CC\u0644 \u0631\u0641\u062A\u0647 \u0628\u0627\u0634\u062F\u060C \u0628\u0627\u0632 \u0647\u0645 \u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A\u061F", answer: "\u062F\u0631 \u0628\u0633\u06CC\u0627\u0631\u06CC \u0645\u0648\u0627\u0631\u062F \u0628\u0627 \u0628\u0631\u0631\u0633\u06CC \u0627\u0633\u06A9\u0646 CBCT \u0645\u06CC\u200C\u062A\u0648\u0627\u0646 \u0647\u0645\u200C\u0632\u0645\u0627\u0646 \u06CC\u0627 \u067E\u06CC\u0634 \u0627\u0632 \u06A9\u0627\u0634\u062A \u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0627\u0632 \u067E\u06CC\u0648\u0646\u062F \u0627\u0633\u062A\u062E\u0648\u0627\u0646 \u06CC\u0627 \u0644\u06CC\u0641\u062A \u0633\u06CC\u0646\u0648\u0633 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0631\u062F." },
-  { id: "faq-7", category: "\u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0648 \u062C\u0631\u0627\u062D\u06CC", order: 7, active: true, question: "\u0622\u06CC\u0627 \u0647\u0645\u0647 \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627\u06CC \u0639\u0642\u0644 \u0646\u06CC\u0627\u0632 \u0628\u0647 \u06A9\u0634\u06CC\u062F\u0646 \u062F\u0627\u0631\u0646\u062F\u061F", answer: "\u062E\u06CC\u0631\u061B \u062F\u0646\u062F\u0627\u0646 \u0639\u0642\u0644\u06CC \u06A9\u0647 \u0628\u0647 \u062F\u0631\u0633\u062A\u06CC \u0631\u0648\u0626\u06CC\u062F\u0647\u060C \u067E\u0648\u0633\u06CC\u062F\u06AF\u06CC \u0646\u062F\u0627\u0631\u062F \u0648 \u0628\u0647 \u062F\u0646\u062F\u0627\u0646 \u0645\u062C\u0627\u0648\u0631 \u0641\u0634\u0627\u0631 \u0646\u0645\u06CC\u200C\u0622\u0648\u0631\u062F \u0646\u06CC\u0627\u0632\u06CC \u0628\u0647 \u062C\u0631\u0627\u062D\u06CC \u0646\u062F\u0627\u0631\u062F. \u062A\u0635\u0645\u06CC\u0645 \u0646\u0647\u0627\u06CC\u06CC \u0628\u0627 \u0645\u0639\u0627\u06CC\u0646\u0647 \u0648 \u0639\u06A9\u0633 OPG \u06AF\u0631\u0641\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F." },
-  { id: "faq-8", category: "\u0632\u06CC\u0628\u0627\u06CC\u06CC \u0648 \u0644\u0645\u06CC\u0646\u062A", order: 8, active: true, question: "\u062A\u0641\u0627\u0648\u062A \u0644\u0645\u06CC\u0646\u062A \u0633\u0631\u0627\u0645\u06CC\u06A9\u06CC \u0648 \u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A \u0648\u0646\u06CC\u0631 \u0686\u06CC\u0633\u062A\u061F", answer: "\u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A \u062F\u0631 \u0645\u0637\u0628 \u0648 \u0645\u0639\u0645\u0648\u0644\u0627\u064B \u0628\u062F\u0648\u0646 \u062A\u0631\u0627\u0634 \u062F\u0631 \u06CC\u06A9 \u062C\u0644\u0633\u0647 \u0627\u0646\u062C\u0627\u0645 \u0645\u06CC\u200C\u0634\u0648\u062F \u0648 \u0642\u0627\u0628\u0644 \u062A\u0631\u0645\u06CC\u0645 \u0627\u0633\u062A\u061B \u0644\u0645\u06CC\u0646\u062A \u062F\u0631 \u0644\u0627\u0628\u0631\u0627\u062A\u0648\u0627\u0631 \u0633\u0627\u062E\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F\u060C \u062B\u0628\u0627\u062A \u0631\u0646\u06AF \u0628\u0627\u0644\u0627\u062A\u0631\u06CC \u062F\u0627\u0631\u062F \u0648 \u0645\u0627\u0646\u062F\u06AF\u0627\u0631\u06CC \u0628\u06CC\u0634\u062A\u0631\u06CC \u0627\u0631\u0627\u0626\u0647 \u0645\u06CC\u200C\u062F\u0647\u062F." },
-  { id: "faq-9", category: "\u0632\u06CC\u0628\u0627\u06CC\u06CC \u0648 \u0644\u0645\u06CC\u0646\u062A", order: 9, active: true, question: "\u0622\u06CC\u0627 \u0628\u0644\u06CC\u0686\u06CC\u0646\u06AF \u0628\u0647 \u0645\u06CC\u0646\u0627\u06CC \u062F\u0646\u062F\u0627\u0646 \u0622\u0633\u06CC\u0628 \u0645\u06CC\u200C\u0632\u0646\u062F\u061F", answer: "\u0627\u06AF\u0631 \u0628\u0627 \u0645\u0648\u0627\u062F \u0627\u0633\u062A\u0627\u0646\u062F\u0627\u0631\u062F \u0648 \u067E\u0633 \u0627\u0632 \u0645\u062D\u0627\u0641\u0638\u062A \u06A9\u0627\u0645\u0644 \u0627\u0632 \u0644\u062B\u0647 \u0632\u06CC\u0631 \u0646\u0638\u0631 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9 \u0627\u0646\u062C\u0627\u0645 \u0634\u0648\u062F\u060C \u0633\u0627\u062E\u062A\u0627\u0631\u06CC \u0627\u0632 \u0645\u06CC\u0646\u0627 \u0628\u0631\u0646\u0645\u06CC\u200C\u062F\u0627\u0631\u062F \u0648 \u062A\u0646\u0647\u0627 \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u062D\u0633\u0627\u0633\u06CC\u062A \u0645\u0648\u0642\u062A \u0627\u06CC\u062C\u0627\u062F \u06A9\u0646\u062F." },
-  { id: "faq-10", category: "\u0632\u06CC\u0628\u0627\u06CC\u06CC \u0648 \u0644\u0645\u06CC\u0646\u062A", order: 10, active: true, question: "\u0639\u0645\u0631 \u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A \u0648\u0646\u06CC\u0631 \u0686\u0642\u062F\u0631 \u0627\u0633\u062A\u061F", answer: "\u0628\u0627 \u0631\u0639\u0627\u06CC\u062A \u0628\u0647\u062F\u0627\u0634\u062A\u060C \u067E\u0631\u0647\u06CC\u0632 \u0627\u0632 \u0634\u06A9\u0633\u062A\u0646 \u062E\u0648\u0631\u0627\u06A9\u06CC\u200C\u0647\u0627\u06CC \u0633\u0641\u062A \u0648 \u067E\u0627\u0644\u06CC\u0634 \u062F\u0648\u0631\u0647\u200C\u0627\u06CC\u060C \u0645\u0639\u0645\u0648\u0644\u0627\u064B \u0628\u06CC\u0646 \u06F5 \u062A\u0627 \u06F8 \u0633\u0627\u0644 \u0632\u06CC\u0628\u0627\u06CC\u06CC \u062E\u0648\u062F \u0631\u0627 \u062D\u0641\u0638 \u0645\u06CC\u200C\u06A9\u0646\u062F." },
-  { id: "faq-11", category: "\u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC", order: 11, active: true, question: "\u0645\u062F\u062A \u0632\u0645\u0627\u0646 \u062F\u0631\u0645\u0627\u0646 \u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC \u0686\u0642\u062F\u0631 \u0627\u0633\u062A\u061F", answer: "\u0628\u0633\u062A\u0647 \u0628\u0647 \u0634\u062F\u062A \u0646\u0627\u0645\u0631\u062A\u0628\u06CC \u0648 \u0646\u0648\u0639 \u0646\u0627\u0647\u0646\u062C\u0627\u0631\u06CC \u0641\u06A9\u06CC\u060C \u0645\u0639\u0645\u0648\u0644\u0627\u064B \u0628\u06CC\u0646 \u06F6 \u062A\u0627 \u06F1\u06F8 \u0645\u0627\u0647 \u0632\u0645\u0627\u0646 \u0645\u06CC\u200C\u0628\u0631\u062F." },
-  { id: "faq-12", category: "\u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC", order: 12, active: true, question: "\u0622\u06CC\u0627 \u067E\u0644\u0627\u06A9\u200C\u0647\u0627\u06CC \u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC \u0634\u0641\u0627\u0641 \u0647\u0646\u06AF\u0627\u0645 \u0635\u062D\u0628\u062A \u06A9\u0631\u062F\u0646 \u0645\u0634\u062E\u0635 \u0647\u0633\u062A\u0646\u062F\u061F", answer: "\u0627\u0644\u0627\u06CC\u0646\u0631\u0647\u0627 \u0628\u0633\u06CC\u0627\u0631 \u0646\u0627\u0632\u06A9 \u0648 \u0634\u0641\u0627\u0641 \u0647\u0633\u062A\u0646\u062F \u0648 \u0627\u0632 \u0641\u0627\u0635\u0644\u0647 \u0645\u0639\u0645\u0648\u0644 \u06AF\u0641\u062A\u06AF\u0648 \u0628\u0647 \u0633\u062E\u062A\u06CC \u062F\u06CC\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F\u061B \u0647\u0645\u0686\u0646\u06CC\u0646 \u062F\u0631 \u0686\u0646\u062F \u0631\u0648\u0632 \u0627\u0648\u0644 \u062A\u06A9\u0644\u0645 \u0628\u0647 \u0633\u0631\u0639\u062A \u0628\u0647 \u062D\u0627\u0644\u062A \u0639\u0627\u062F\u06CC \u0628\u0631\u0645\u06CC\u200C\u06AF\u0631\u062F\u062F." },
-  { id: "faq-13", category: "\u0627\u0637\u0641\u0627\u0644 \u0648 \u062F\u0631\u0645\u0627\u0646 \u0631\u06CC\u0634\u0647", order: 13, active: true, question: "\u0622\u06CC\u0627 \u062F\u0646\u062F\u0627\u0646 \u0634\u06CC\u0631\u06CC \u06A9\u0647 \u0642\u0631\u0627\u0631 \u0627\u0633\u062A \u0628\u06CC\u0641\u062A\u062F \u0647\u0645 \u0646\u06CC\u0627\u0632 \u0628\u0647 \u062A\u0631\u0645\u06CC\u0645 \u062F\u0627\u0631\u062F\u061F", answer: "\u0628\u0644\u0647\u060C \u06A9\u0634\u06CC\u062F\u0646 \u0632\u0648\u062F\u0647\u0646\u06AF\u0627\u0645 \u062F\u0646\u062F\u0627\u0646 \u0634\u06CC\u0631\u06CC \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u062F \u0628\u0627\u0639\u062B \u062C\u0627\u0628\u0647\u200C\u062C\u0627\u06CC\u06CC \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627\u06CC \u0645\u062C\u0627\u0648\u0631 \u0648 \u0628\u06CC\u200C\u0646\u0638\u0645\u06CC \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627\u06CC \u062F\u0627\u0626\u0645\u06CC \u0634\u0648\u062F." },
-  { id: "faq-14", category: "\u0627\u0637\u0641\u0627\u0644 \u0648 \u062F\u0631\u0645\u0627\u0646 \u0631\u06CC\u0634\u0647", order: 14, active: true, question: "\u0622\u06CC\u0627 \u062F\u0646\u062F\u0627\u0646 \u0639\u0635\u0628\u200C\u06A9\u0634\u06CC\u200C\u0634\u062F\u0647 \u0647\u0645\u06CC\u0634\u0647 \u0646\u06CC\u0627\u0632 \u0628\u0647 \u0631\u0648\u06A9\u0634 \u062F\u0627\u0631\u062F\u061F", answer: "\u0628\u0631\u0627\u06CC \u062F\u0646\u062F\u0627\u0646\u200C\u0647\u0627\u06CC \u0639\u0642\u0628\u06CC \u06A9\u0647 \u0641\u0634\u0627\u0631 \u062C\u0648\u06CC\u062F\u0646 \u0628\u0627\u0644\u0627\u06CC\u06CC \u062A\u062D\u0645\u0644 \u0645\u06CC\u200C\u06A9\u0646\u0646\u062F \u06CC\u0627 \u062F\u06CC\u0648\u0627\u0631\u0647 \u0632\u06CC\u0627\u062F\u06CC \u062A\u062E\u0631\u06CC\u0628 \u0634\u062F\u0647\u060C \u0631\u0648\u06A9\u0634 \u0628\u0631\u0627\u06CC \u062C\u0644\u0648\u06AF\u06CC\u0631\u06CC \u0627\u0632 \u0634\u06A9\u0633\u062A\u0646 \u062F\u0646\u062F\u0627\u0646 \u062A\u0648\u0635\u06CC\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F." },
-  { id: "faq-15", category: "\u0627\u0637\u0641\u0627\u0644 \u0648 \u062F\u0631\u0645\u0627\u0646 \u0631\u06CC\u0634\u0647", order: 15, active: true, question: "\u062F\u0631 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u0628\u0631\u0627\u06CC \u0628\u06CC\u0645\u0627\u0631\u0627\u0646 \u0645\u0636\u0637\u0631\u0628 \u0686\u0647 \u062A\u0645\u0647\u06CC\u062F\u0627\u062A\u06CC \u0648\u062C\u0648\u062F \u062F\u0627\u0631\u062F\u061F", answer: "\u0627\u0632 \u0628\u06CC\u200C\u062D\u0633\u06CC \u0645\u0648\u0636\u0639\u06CC \u0645\u062F\u0631\u0646 \u0628\u0627 \u0698\u0644 \u0628\u06CC\u200C\u062D\u0633\u200C\u06A9\u0646\u0646\u062F\u0647 \u0633\u0637\u062D\u06CC\u060C \u062A\u0648\u0636\u06CC\u062D \u06AF\u0627\u0645\u200C\u0628\u0647\u200C\u06AF\u0627\u0645 \u067E\u06CC\u0634 \u0627\u0632 \u0647\u0631 \u0645\u0631\u062D\u0644\u0647 \u0648 \u0645\u062D\u06CC\u0637\u06CC \u0622\u0631\u0627\u0645 \u0628\u0631\u0627\u06CC \u06A9\u0627\u0647\u0634 \u062A\u0646\u0634 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F." }
-];
 var SEED_PATIENTS = [
   {
     id: "pat-101",
@@ -2098,106 +1996,6 @@ var SEED_PATIENTS = [
     chat: []
   }
 ];
-function createSeedBookings(todayIso) {
-  const tomorrowIso = new Date((/* @__PURE__ */ new Date(`${todayIso}T00:00:00Z`)).getTime() + 864e5).toISOString().slice(0, 10);
-  return [
-    {
-      id: "bk-1",
-      trackingCode: "DF-749210",
-      serviceId: "srv-implant",
-      doctorId: "doc-1",
-      dateIso: tomorrowIso,
-      timeSlot: "10:00",
-      fullName: "\u0627\u0645\u06CC\u0631\u062D\u0633\u06CC\u0646 \u0631\u0636\u0627\u06CC\u06CC (\u0646\u0645\u0648\u0646\u0647)",
-      phone: "09121112233",
-      email: "amir.sample@dentflow.ir",
-      isFirstVisit: true,
-      notes: "\u0645\u0634\u0627\u0648\u0631\u0647 \u0628\u0631\u0627\u06CC \u06A9\u0627\u0634\u062A \u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0641\u06A9 \u0628\u0627\u0644\u0627",
-      status: "pending",
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    },
-    {
-      id: "bk-2",
-      trackingCode: "DF-183029",
-      serviceId: "srv-laminate",
-      doctorId: "doc-1",
-      dateIso: todayIso,
-      timeSlot: "11:30",
-      fullName: "\u0633\u0627\u0631\u0627 \u0627\u062D\u0645\u062F\u06CC (\u0646\u0645\u0648\u0646\u0647)",
-      phone: "09123456789",
-      nationalId: "0010000008",
-      email: "sara.sample@dentflow.ir",
-      isFirstVisit: false,
-      notes: "\u0686\u06A9\u0627\u067E \u0648 \u067E\u0627\u0644\u06CC\u0634 \u0633\u0627\u0644\u0627\u0646\u0647",
-      status: "approved",
-      adminNote: "\u0647\u0645\u0627\u0647\u0646\u06AF\u200C\u0634\u062F\u0647 \u0628\u0627 \u067E\u0632\u0634\u06A9",
-      patientId: "pat-101",
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    }
-  ];
-}
-var SEED_TRANSACTIONS = [
-  {
-    id: "tx-1",
-    type: "income",
-    amount: 145e5,
-    category: "\u062F\u0631\u0645\u0627\u0646 \u0627\u06CC\u0645\u067E\u0644\u0646\u062A",
-    dateIso: "2026-06-20",
-    description: "\u062A\u0633\u0648\u06CC\u0647 \u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u062F\u0646\u062F\u0627\u0646 \u06F3\u06F6 (\u0646\u0645\u0648\u0646\u0647)",
-    paymentMethod: "card",
-    patientId: "pat-101",
-    invoiceId: "inv-1"
-  },
-  {
-    id: "tx-2",
-    type: "income",
-    amount: 1e7,
-    category: "\u067E\u06CC\u0634\u200C\u067E\u0631\u062F\u0627\u062E\u062A \u0627\u06CC\u0645\u067E\u0644\u0646\u062A",
-    dateIso: "2026-07-02",
-    description: "\u067E\u06CC\u0634\u200C\u067E\u0631\u062F\u0627\u062E\u062A \u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u062F\u0648 \u0648\u0627\u062D\u062F\u06CC (\u0646\u0645\u0648\u0646\u0647)",
-    paymentMethod: "transfer",
-    patientId: "pat-102",
-    invoiceId: "inv-2"
-  },
-  {
-    id: "tx-3",
-    type: "expense",
-    amount: 46e5,
-    category: "\u062E\u0631\u06CC\u062F \u0645\u0648\u0627\u062F \u0645\u0635\u0631\u0641\u06CC",
-    dateIso: "2026-07-04",
-    description: "\u062A\u0627\u0645\u06CC\u0646 \u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A\u060C \u0628\u0627\u0646\u062F\u06CC\u0646\u06AF \u0648 \u067E\u06A9 \u0627\u0633\u062A\u0631\u06CC\u0644 (\u0646\u0645\u0648\u0646\u0647)",
-    paymentMethod: "transfer"
-  }
-];
-var SEED_INVOICES = [
-  {
-    id: "inv-1",
-    patientId: "pat-101",
-    items: [{ title: "\u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0648 \u0631\u0648\u06A9\u0634 \u062F\u0646\u062F\u0627\u0646 \u06F3\u06F6", quantity: 1, unitPrice: 145e5 }],
-    subtotal: 145e5,
-    discount: 0,
-    total: 145e5,
-    paidAmount: 145e5,
-    status: "paid",
-    installments: [],
-    createdAt: "2026-06-20T10:00:00.000Z"
-  },
-  {
-    id: "inv-2",
-    patientId: "pat-102",
-    items: [{ title: "\u06A9\u0627\u0634\u062A \u062F\u0648 \u0648\u0627\u062D\u062F \u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u062F\u0646\u062F\u0627\u0646 \u06F1\u06F4 \u0648 \u06F1\u06F5", quantity: 2, unitPrice: 12e6 }],
-    subtotal: 24e6,
-    discount: 0,
-    total: 24e6,
-    paidAmount: 1e7,
-    status: "partial",
-    installments: [
-      { id: "inst-1", dueDateIso: "2026-08-01", amount: 7e6, paid: false },
-      { id: "inst-2", dueDateIso: "2026-09-01", amount: 7e6, paid: false }
-    ],
-    createdAt: "2026-07-02T12:00:00.000Z"
-  }
-];
 async function createInitialAdminUser() {
   const username = (process.env.ADMIN_USERNAME?.trim() || "admin").toLowerCase();
   const initialPassword = process.env.ADMIN_PASSWORD?.trim() || "DentFlow@2026";
@@ -2213,103 +2011,6 @@ async function createInitialAdminUser() {
     active: true,
     mustChangePassword: true,
     passwordHash
-  };
-}
-
-// server/services/availability.ts
-function parseTimeToMinutes(hhmm) {
-  const [hStr, mStr] = hhmm.split(":");
-  return Number(hStr) * 60 + Number(mStr);
-}
-function minutesToHhMm(totalMinutes) {
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
-  return `${h < 10 ? `0${h}` : h}:${m < 10 ? `0${m}` : m}`;
-}
-function getIranWeekdayFromIso(dateIso) {
-  const [y, m, d] = dateIso.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return (dt.getUTCDay() + 1) % 7;
-}
-function getTodayIsoTehran() {
-  const nowTehran = new Date(Date.now() + 3.5 * 60 * 60 * 1e3);
-  return nowTehran.toISOString().slice(0, 10);
-}
-function getNowMinutesTehran() {
-  const nowTehran = new Date(Date.now() + 3.5 * 60 * 60 * 1e3);
-  return nowTehran.getUTCHours() * 60 + nowTehran.getUTCMinutes();
-}
-function computeDayAvailability(params) {
-  const { dateIso, doctor, scheduleSettings, existingBookings } = params;
-  const todayIso = getTodayIsoTehran();
-  if (dateIso < todayIso) {
-    return { dateIso, isClosed: true, closedReason: "\u062A\u0627\u0631\u06CC\u062E \u06AF\u0630\u0634\u062A\u0647 \u0642\u0627\u0628\u0644 \u0631\u0632\u0631\u0648 \u0646\u06CC\u0633\u062A.", slots: [] };
-  }
-  const startDt = /* @__PURE__ */ new Date(`${todayIso}T00:00:00Z`);
-  const targetDt = /* @__PURE__ */ new Date(`${dateIso}T00:00:00Z`);
-  const diffDays = Math.round((targetDt.getTime() - startDt.getTime()) / (24 * 60 * 60 * 1e3));
-  if (diffDays > scheduleSettings.bookingWindowDays) {
-    return {
-      dateIso,
-      isClosed: true,
-      closedReason: `\u0631\u0632\u0631\u0648 \u0646\u0648\u0628\u062A \u062D\u062F\u0627\u06A9\u062B\u0631 \u062A\u0627 ${scheduleSettings.bookingWindowDays} \u0631\u0648\u0632 \u0622\u06CC\u0646\u062F\u0647 \u0627\u0645\u06A9\u0627\u0646\u200C\u067E\u0630\u06CC\u0631 \u0627\u0633\u062A.`,
-      slots: []
-    };
-  }
-  if (scheduleSettings.closedDatesIso.includes(dateIso)) {
-    return { dateIso, isClosed: true, closedReason: "\u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0631 \u0627\u06CC\u0646 \u062A\u0627\u0631\u06CC\u062E \u062A\u0639\u0637\u06CC\u0644 \u0627\u0633\u062A.", slots: [] };
-  }
-  if (doctor.daysOff.includes(dateIso)) {
-    return { dateIso, isClosed: true, closedReason: "\u067E\u0632\u0634\u06A9 \u062F\u0631 \u0627\u06CC\u0646 \u062A\u0627\u0631\u06CC\u062E \u0645\u0631\u062E\u0635\u06CC \u0647\u0633\u062A\u0646\u062F.", slots: [] };
-  }
-  const weekday = getIranWeekdayFromIso(dateIso);
-  if (weekday === 6) {
-    return { dateIso, isClosed: true, closedReason: "\u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u0631\u0648\u0632\u0647\u0627\u06CC \u062C\u0645\u0639\u0647 \u062A\u0639\u0637\u06CC\u0644 \u0627\u0633\u062A.", slots: [] };
-  }
-  const daySchedule = doctor.weeklySchedule.find((d) => d.dayOfWeek === weekday);
-  if (!daySchedule || !daySchedule.enabled) {
-    return { dateIso, isClosed: true, closedReason: "\u067E\u0632\u0634\u06A9 \u062F\u0631 \u0627\u06CC\u0646 \u0631\u0648\u0632 \u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0646\u062F\u0627\u0631\u0646\u062F.", slots: [] };
-  }
-  const startMin = parseTimeToMinutes(daySchedule.startTime);
-  const endMin = parseTimeToMinutes(daySchedule.endTime);
-  const step = daySchedule.slotDurationMinutes || scheduleSettings.defaultSlotDurationMinutes || 30;
-  const breakStartMin = daySchedule.breakStart ? parseTimeToMinutes(daySchedule.breakStart) : null;
-  const breakEndMin = daySchedule.breakEnd ? parseTimeToMinutes(daySchedule.breakEnd) : null;
-  const takenSlots = new Set(
-    existingBookings.filter(
-      (b) => b.doctorId === doctor.id && b.dateIso === dateIso && b.status !== "cancelled"
-    ).map((b) => b.timeSlot)
-  );
-  const nowMinutes = getNowMinutesTehran();
-  const minAllowedMinutesToday = nowMinutes + scheduleSettings.minNoticeHours * 60;
-  const slots = [];
-  for (let t = startMin; t + step <= endMin; t += step) {
-    if (breakStartMin !== null && breakEndMin !== null && t >= breakStartMin && t < breakEndMin) {
-      continue;
-    }
-    const timeStr = minutesToHhMm(t);
-    if (takenSlots.has(timeStr)) {
-      slots.push({ time: timeStr, available: false, reason: "\u0631\u0632\u0631\u0648 \u0634\u062F\u0647" });
-      continue;
-    }
-    if (dateIso === todayIso && t < minAllowedMinutesToday) {
-      slots.push({ time: timeStr, available: false, reason: "\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u06AF\u0630\u0634\u062A\u0647 \u0627\u0633\u062A" });
-      continue;
-    }
-    if (diffDays === 1) {
-      const hoursUntil = (24 * 60 - nowMinutes + t) / 60;
-      if (hoursUntil < scheduleSettings.minNoticeHours) {
-        slots.push({ time: timeStr, available: false, reason: "\u06A9\u0645\u062A\u0631 \u0627\u0632 \u062D\u062F\u0627\u0642\u0644 \u0632\u0645\u0627\u0646 \u0647\u0645\u0627\u0647\u0646\u06AF\u06CC" });
-        continue;
-      }
-    }
-    slots.push({ time: timeStr, available: true });
-  }
-  return {
-    dateIso,
-    isClosed: slots.length === 0,
-    closedReason: slots.length === 0 ? "\u0646\u0648\u0628\u062A \u062E\u0627\u0644\u06CC \u062F\u0631 \u0627\u06CC\u0646 \u0631\u0648\u0632 \u0645\u0648\u062C\u0648\u062F \u0646\u06CC\u0633\u062A." : void 0,
-    slots
   };
 }
 
@@ -2455,57 +2156,6 @@ async function ensureSeeded() {
         if (staffCount === 0) {
           const admin = await createInitialAdminUser();
           await StaffUserModel.create(admin);
-        }
-        const seededFlag = await ConfigModel.findOne({ key: "seeded" }).lean();
-        if (!seededFlag) {
-          const [srvCount, docCount, artCount, faqCount] = await Promise.all([
-            ServiceModel.countDocuments(),
-            DoctorModel.countDocuments(),
-            ArticleModel.countDocuments(),
-            FaqModel.countDocuments()
-          ]);
-          if (srvCount === 0) await ServiceModel.insertMany(SEED_SERVICES);
-          if (docCount === 0) await DoctorModel.insertMany(SEED_DOCTORS);
-          if (artCount === 0) await ArticleModel.insertMany(SEED_ARTICLES);
-          if (faqCount === 0) await FaqModel.insertMany(SEED_FAQS);
-          if (await GalleryCaseModel.countDocuments() === 0) {
-            await GalleryCaseModel.insertMany(SEED_GALLERY);
-          }
-          if (await TestimonialModel.countDocuments() === 0) {
-            await TestimonialModel.insertMany(SEED_TESTIMONIALS);
-          }
-          if (await PatientModel.countDocuments() === 0) {
-            await PatientModel.insertMany(SEED_PATIENTS);
-          }
-          if (await BookingModel.countDocuments() === 0) {
-            await BookingModel.insertMany(createSeedBookings(getTodayIsoTehran()));
-          }
-          if (await TransactionModel.countDocuments() === 0) {
-            await TransactionModel.insertMany(SEED_TRANSACTIONS);
-          }
-          if (await InvoiceModel.countDocuments() === 0) {
-            await InvoiceModel.insertMany(SEED_INVOICES);
-          }
-          await ConfigModel.updateOne(
-            { key: "siteSettings" },
-            { $setOnInsert: { key: "siteSettings", value: DEFAULT_SITE_SETTINGS } },
-            { upsert: true }
-          );
-          await ConfigModel.updateOne(
-            { key: "aiSettings" },
-            { $setOnInsert: { key: "aiSettings", value: DEFAULT_AI_SETTINGS } },
-            { upsert: true }
-          );
-          await ConfigModel.updateOne(
-            { key: "scheduleSettings" },
-            { $setOnInsert: { key: "scheduleSettings", value: DEFAULT_SCHEDULE_SETTINGS } },
-            { upsert: true }
-          );
-          await ConfigModel.updateOne(
-            { key: "seeded" },
-            { $set: { key: "seeded", value: true } },
-            { upsert: true }
-          );
         }
       })().catch((err) => {
         globalForStore.__dentflowSeedPromise = void 0;
@@ -4017,6 +3667,105 @@ adminContentRouter.delete(
 
 // server/routes/admin/dashboard.ts
 import { Router as Router3 } from "express";
+
+// server/services/availability.ts
+function parseTimeToMinutes(hhmm) {
+  const [hStr, mStr] = hhmm.split(":");
+  return Number(hStr) * 60 + Number(mStr);
+}
+function minutesToHhMm(totalMinutes) {
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return `${h < 10 ? `0${h}` : h}:${m < 10 ? `0${m}` : m}`;
+}
+function getIranWeekdayFromIso(dateIso) {
+  const [y, m, d] = dateIso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (dt.getUTCDay() + 1) % 7;
+}
+function getTodayIsoTehran() {
+  const nowTehran = new Date(Date.now() + 3.5 * 60 * 60 * 1e3);
+  return nowTehran.toISOString().slice(0, 10);
+}
+function getNowMinutesTehran() {
+  const nowTehran = new Date(Date.now() + 3.5 * 60 * 60 * 1e3);
+  return nowTehran.getUTCHours() * 60 + nowTehran.getUTCMinutes();
+}
+function computeDayAvailability(params) {
+  const { dateIso, doctor, scheduleSettings, existingBookings } = params;
+  const todayIso = getTodayIsoTehran();
+  if (dateIso < todayIso) {
+    return { dateIso, isClosed: true, closedReason: "\u062A\u0627\u0631\u06CC\u062E \u06AF\u0630\u0634\u062A\u0647 \u0642\u0627\u0628\u0644 \u0631\u0632\u0631\u0648 \u0646\u06CC\u0633\u062A.", slots: [] };
+  }
+  const startDt = /* @__PURE__ */ new Date(`${todayIso}T00:00:00Z`);
+  const targetDt = /* @__PURE__ */ new Date(`${dateIso}T00:00:00Z`);
+  const diffDays = Math.round((targetDt.getTime() - startDt.getTime()) / (24 * 60 * 60 * 1e3));
+  if (diffDays > scheduleSettings.bookingWindowDays) {
+    return {
+      dateIso,
+      isClosed: true,
+      closedReason: `\u0631\u0632\u0631\u0648 \u0646\u0648\u0628\u062A \u062D\u062F\u0627\u06A9\u062B\u0631 \u062A\u0627 ${scheduleSettings.bookingWindowDays} \u0631\u0648\u0632 \u0622\u06CC\u0646\u062F\u0647 \u0627\u0645\u06A9\u0627\u0646\u200C\u067E\u0630\u06CC\u0631 \u0627\u0633\u062A.`,
+      slots: []
+    };
+  }
+  if (scheduleSettings.closedDatesIso.includes(dateIso)) {
+    return { dateIso, isClosed: true, closedReason: "\u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0631 \u0627\u06CC\u0646 \u062A\u0627\u0631\u06CC\u062E \u062A\u0639\u0637\u06CC\u0644 \u0627\u0633\u062A.", slots: [] };
+  }
+  if (doctor.daysOff.includes(dateIso)) {
+    return { dateIso, isClosed: true, closedReason: "\u067E\u0632\u0634\u06A9 \u062F\u0631 \u0627\u06CC\u0646 \u062A\u0627\u0631\u06CC\u062E \u0645\u0631\u062E\u0635\u06CC \u0647\u0633\u062A\u0646\u062F.", slots: [] };
+  }
+  const weekday = getIranWeekdayFromIso(dateIso);
+  if (weekday === 6) {
+    return { dateIso, isClosed: true, closedReason: "\u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u0631\u0648\u0632\u0647\u0627\u06CC \u062C\u0645\u0639\u0647 \u062A\u0639\u0637\u06CC\u0644 \u0627\u0633\u062A.", slots: [] };
+  }
+  const daySchedule = doctor.weeklySchedule.find((d) => d.dayOfWeek === weekday);
+  if (!daySchedule || !daySchedule.enabled) {
+    return { dateIso, isClosed: true, closedReason: "\u067E\u0632\u0634\u06A9 \u062F\u0631 \u0627\u06CC\u0646 \u0631\u0648\u0632 \u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0646\u062F\u0627\u0631\u0646\u062F.", slots: [] };
+  }
+  const startMin = parseTimeToMinutes(daySchedule.startTime);
+  const endMin = parseTimeToMinutes(daySchedule.endTime);
+  const step = daySchedule.slotDurationMinutes || scheduleSettings.defaultSlotDurationMinutes || 30;
+  const breakStartMin = daySchedule.breakStart ? parseTimeToMinutes(daySchedule.breakStart) : null;
+  const breakEndMin = daySchedule.breakEnd ? parseTimeToMinutes(daySchedule.breakEnd) : null;
+  const takenSlots = new Set(
+    existingBookings.filter(
+      (b) => b.doctorId === doctor.id && b.dateIso === dateIso && b.status !== "cancelled"
+    ).map((b) => b.timeSlot)
+  );
+  const nowMinutes = getNowMinutesTehran();
+  const minAllowedMinutesToday = nowMinutes + scheduleSettings.minNoticeHours * 60;
+  const slots = [];
+  for (let t = startMin; t + step <= endMin; t += step) {
+    if (breakStartMin !== null && breakEndMin !== null && t >= breakStartMin && t < breakEndMin) {
+      continue;
+    }
+    const timeStr = minutesToHhMm(t);
+    if (takenSlots.has(timeStr)) {
+      slots.push({ time: timeStr, available: false, reason: "\u0631\u0632\u0631\u0648 \u0634\u062F\u0647" });
+      continue;
+    }
+    if (dateIso === todayIso && t < minAllowedMinutesToday) {
+      slots.push({ time: timeStr, available: false, reason: "\u0632\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u06AF\u0630\u0634\u062A\u0647 \u0627\u0633\u062A" });
+      continue;
+    }
+    if (diffDays === 1) {
+      const hoursUntil = (24 * 60 - nowMinutes + t) / 60;
+      if (hoursUntil < scheduleSettings.minNoticeHours) {
+        slots.push({ time: timeStr, available: false, reason: "\u06A9\u0645\u062A\u0631 \u0627\u0632 \u062D\u062F\u0627\u0642\u0644 \u0632\u0645\u0627\u0646 \u0647\u0645\u0627\u0647\u0646\u06AF\u06CC" });
+        continue;
+      }
+    }
+    slots.push({ time: timeStr, available: true });
+  }
+  return {
+    dateIso,
+    isClosed: slots.length === 0,
+    closedReason: slots.length === 0 ? "\u0646\u0648\u0628\u062A \u062E\u0627\u0644\u06CC \u062F\u0631 \u0627\u06CC\u0646 \u0631\u0648\u0632 \u0645\u0648\u062C\u0648\u062F \u0646\u06CC\u0633\u062A." : void 0,
+    slots
+  };
+}
+
+// server/routes/admin/dashboard.ts
 var adminDashboardRouter = Router3();
 adminDashboardRouter.get(
   "/",
