@@ -3576,10 +3576,11 @@ import { z as z2 } from "zod";
 import { GoogleGenAI, Type } from "@google/genai";
 
 // server/services/sanitize.ts
-import DOMPurify from "isomorphic-dompurify";
+import sanitizeHtml from "sanitize-html";
 function sanitizeHtmlContent(dirtyHtml) {
-  return DOMPurify.sanitize(dirtyHtml, {
-    ALLOWED_TAGS: [
+  if (!dirtyHtml) return "";
+  return sanitizeHtml(dirtyHtml, {
+    allowedTags: [
       "h2",
       "h3",
       "h4",
@@ -3605,10 +3606,13 @@ function sanitizeHtmlContent(dirtyHtml) {
       "th",
       "td"
     ],
-    ALLOWED_ATTR: ["href", "target", "rel", "src", "alt", "class", "dir"],
-    ALLOW_DATA_ATTR: false,
-    FORBID_TAGS: ["script", "style", "iframe", "object", "embed", "form", "input"],
-    FORBID_ATTR: ["onerror", "onload", "onclick", "onmouseover"]
+    allowedAttributes: {
+      a: ["href", "target", "rel", "class", "dir"],
+      img: ["src", "alt", "class"],
+      "*": ["class", "dir"]
+    },
+    allowedSchemes: ["http", "https", "mailto", "tel", "data"],
+    disallowedTagsMode: "discard"
   });
 }
 
