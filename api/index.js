@@ -45,6 +45,19 @@ async function connectDB(forceRetry = false) {
     console.warn("[DentFlow] Invalid MONGODB_URI scheme. Must start with mongodb:// or mongodb+srv://");
     return false;
   }
+  let finalUri = uri;
+  try {
+    const urlObj = new URL(uri.replace("mongodb+srv://", "https://").replace("mongodb://", "https://"));
+    if (urlObj.pathname === "" || urlObj.pathname === "/") {
+      if (finalUri.includes("?")) {
+        const parts = finalUri.split("?");
+        finalUri = `${parts[0].replace(/\/$/, "")}/dentflow?${parts[1]}`;
+      } else {
+        finalUri = `${finalUri.replace(/\/$/, "")}/dentflow`;
+      }
+    }
+  } catch {
+  }
   const now = Date.now();
   if (!forceRetry && cache.lastAttemptAt && now - cache.lastAttemptAt < 3e3 && !cache.promise) {
     return false;
@@ -52,7 +65,7 @@ async function connectDB(forceRetry = false) {
   cache.lastAttemptAt = now;
   try {
     if (!cache.promise) {
-      cache.promise = mongoose.connect(uri, {
+      cache.promise = mongoose.connect(finalUri, {
         maxPoolSize: 10,
         minPoolSize: 1,
         serverSelectionTimeoutMS: 1e4,

@@ -64,6 +64,21 @@ export async function connectDB(forceRetry = false): Promise<boolean> {
     return false;
   }
 
+  let finalUri = uri;
+  try {
+    const urlObj = new URL(uri.replace("mongodb+srv://", "https://").replace("mongodb://", "https://"));
+    if (urlObj.pathname === "" || urlObj.pathname === "/") {
+      if (finalUri.includes("?")) {
+        const parts = finalUri.split("?");
+        finalUri = `${parts[0].replace(/\/$/, "")}/dentflow?${parts[1]}`;
+      } else {
+        finalUri = `${finalUri.replace(/\/$/, "")}/dentflow`;
+      }
+    }
+  } catch {
+    // fallback if parsing fails
+  }
+
   const now = Date.now();
   // Allow retry if forceRetry is requested or at least 3 seconds have passed since last failed attempt
   if (!forceRetry && cache.lastAttemptAt && now - cache.lastAttemptAt < 3000 && !cache.promise) {
@@ -74,7 +89,7 @@ export async function connectDB(forceRetry = false): Promise<boolean> {
 
   try {
     if (!cache.promise) {
-      cache.promise = mongoose.connect(uri, {
+      cache.promise = mongoose.connect(finalUri, {
         maxPoolSize: 10,
         minPoolSize: 1,
         serverSelectionTimeoutMS: 10000,
