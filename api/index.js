@@ -3576,44 +3576,9 @@ import { z as z2 } from "zod";
 import { GoogleGenAI, Type } from "@google/genai";
 
 // server/services/sanitize.ts
-import sanitizeHtml from "sanitize-html";
 function sanitizeHtmlContent(dirtyHtml) {
   if (!dirtyHtml) return "";
-  return sanitizeHtml(dirtyHtml, {
-    allowedTags: [
-      "h2",
-      "h3",
-      "h4",
-      "p",
-      "br",
-      "strong",
-      "em",
-      "u",
-      "s",
-      "ul",
-      "ol",
-      "li",
-      "blockquote",
-      "a",
-      "img",
-      "hr",
-      "span",
-      "div",
-      "table",
-      "thead",
-      "tbody",
-      "tr",
-      "th",
-      "td"
-    ],
-    allowedAttributes: {
-      a: ["href", "target", "rel", "class", "dir"],
-      img: ["src", "alt", "class"],
-      "*": ["class", "dir"]
-    },
-    allowedSchemes: ["http", "https", "mailto", "tel", "data"],
-    disallowedTagsMode: "discard"
-  });
+  return String(dirtyHtml).replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "").replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "").replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, "").replace(/on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/javascript\s*:/gi, "");
 }
 
 // server/services/ai.ts
