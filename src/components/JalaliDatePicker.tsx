@@ -1,23 +1,25 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Calendar, ChevronRight, ChevronLeft, ChevronDown } from "lucide-react";
-import { 
-  gregorianToJalali, 
+import {
+  gregorianToJalali,
   jalaliToGregorian,
-  getDaysInJalaliMonth, 
-  getJalaliFirstDayOfWeekday, 
-  JALALI_MONTH_NAMES, 
-  toPersianDigits, 
+  getDaysInJalaliMonth,
+  getJalaliFirstDayOfWeekday,
+  JALALI_MONTH_NAMES,
+  toPersianDigits,
   JalaliDate,
   formatJalaliToString,
-  parseJalaliString
+  parseJalaliString,
 } from "../lib/jalali";
 
 interface JalaliDatePickerProps {
-  value: string; // "YYYY/MM/DD" format
+  value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
   disablePastDates?: boolean;
+  id?: string;
+  ariaLabel?: string;
 }
 
 export default function JalaliDatePicker({
@@ -25,12 +27,13 @@ export default function JalaliDatePicker({
   onChange,
   placeholder = "انتخاب تاریخ",
   className = "",
-  disablePastDates = false
+  disablePastDates = false,
+  id,
+  ariaLabel = "انتخاب تاریخ شمسی",
 }: JalaliDatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Initialize view state with the selected date, or today
   const [currentView, setCurrentView] = useState<JalaliDate>(() => {
     const parsed = parseJalaliString(value);
     if (parsed) return parsed;
@@ -38,29 +41,30 @@ export default function JalaliDatePicker({
     return gregorianToJalali(now.getFullYear(), now.getMonth() + 1, now.getDate());
   });
 
-  const [selectedDate, setSelectedDate] = useState<JalaliDate | null>(() => {
-    return parseJalaliString(value);
-  });
+  const [selectedDate, setSelectedDate] = useState<JalaliDate | null>(() =>
+    parseJalaliString(value)
+  );
 
-  // Sync state if prop changes externally
   useEffect(() => {
     const parsed = parseJalaliString(value);
     setSelectedDate(parsed);
-    if (parsed) {
-      setCurrentView(parsed);
-    }
+    if (parsed) setCurrentView(parsed);
   }, [value]);
 
-  // Click outside listener to close calendar
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsOpen(false);
+    }
     document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
 
@@ -72,47 +76,29 @@ export default function JalaliDatePicker({
   const daysInMonth = getDaysInJalaliMonth(currentView.jy, currentView.jm);
   const firstDayIndex = getJalaliFirstDayOfWeekday(currentView.jy, currentView.jm);
 
-  // Quick navigation handlers
   const handlePrevMonth = () => {
-    setCurrentView((prev) => {
-      if (prev.jm === 1) {
-        return { jy: prev.jy - 1, jm: 12, jd: 1 };
-      }
-      return { ...prev, jm: prev.jm - 1, jd: 1 };
-    });
+    setCurrentView((prev) =>
+      prev.jm === 1 ? { jy: prev.jy - 1, jm: 12, jd: 1 } : { ...prev, jm: prev.jm - 1, jd: 1 }
+    );
   };
 
   const handleNextMonth = () => {
-    setCurrentView((prev) => {
-      if (prev.jm === 12) {
-        return { jy: prev.jy + 1, jm: 1, jd: 1 };
-      }
-      return { ...prev, jm: prev.jm + 1, jd: 1 };
-    });
+    setCurrentView((prev) =>
+      prev.jm === 12 ? { jy: prev.jy + 1, jm: 1, jd: 1 } : { ...prev, jm: prev.jm + 1, jd: 1 }
+    );
   };
 
-  const handleYearChange = (jy: number) => {
-    setCurrentView((prev) => ({ ...prev, jy, jd: 1 }));
-  };
-
-  const handleMonthChange = (jm: number) => {
-    setCurrentView((prev) => ({ ...prev, jm, jd: 1 }));
+  const isPastDate = (day: number) => {
+    const gDay = jalaliToGregorian(currentView.jy, currentView.jm, day);
+    const dayObj = new Date(gDay.gy, gDay.gm - 1, gDay.gd);
+    const todayObj = new Date();
+    todayObj.setHours(0, 0, 0, 0);
+    return dayObj < todayObj;
   };
 
   const handleDaySelect = (day: number) => {
+    if (disablePastDates && isPastDate(day)) return;
     const selected: JalaliDate = { jy: currentView.jy, jm: currentView.jm, jd: day };
-    
-    // Check if selecting a past date is disabled
-    if (disablePastDates) {
-      const gSel = jalaliToGregorian(selected.jy, selected.jm, selected.jd);
-      const selDateObj = new Date(gSel.gy, gSel.gm - 1, gSel.gd);
-      const todayDateObj = new Date();
-      todayDateObj.setHours(0, 0, 0, 0);
-      if (selDateObj < todayDateObj) {
-        return; // Do nothing for past dates
-      }
-    }
-
     setSelectedDate(selected);
     onChange(formatJalaliToString(selected));
     setIsOpen(false);
@@ -125,80 +111,47 @@ export default function JalaliDatePicker({
     setIsOpen(false);
   };
 
-  // Generate Year options (current Jalali year +/- 5 years)
-  const currentJalaliYear = todayJalali.jy;
-  const yearsRange = Array.from({ length: 11 }, (_, i) => currentJalaliYear - 2 + i);
-
-  // Generate blank spacer spaces before the 1st of the month
+  const yearsRange = Array.from({ length: 11 }, (_, i) => todayJalali.jy - 2 + i);
   const blanks = Array.from({ length: firstDayIndex }, (_, i) => i);
-
-  // Generate days range
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-
-  // Helper to determine if a specific day is a past date
-  const isPastDate = (day: number) => {
-    const gDay = jalaliToGregorian(currentView.jy, currentView.jm, day);
-    const dayObj = new Date(gDay.gy, gDay.gm - 1, gDay.gd);
-    const todayObj = new Date();
-    todayObj.setHours(0, 0, 0, 0);
-    return dayObj < todayObj;
-  };
-
-  const isSelected = (day: number) => {
-    return (
-      selectedDate !== null &&
-      selectedDate.jy === currentView.jy &&
-      selectedDate.jm === currentView.jm &&
-      selectedDate.jd === day
-    );
-  };
-
-  const isToday = (day: number) => {
-    return (
-      todayJalali.jy === currentView.jy &&
-      todayJalali.jm === currentView.jm &&
-      todayJalali.jd === day
-    );
-  };
 
   return (
     <div ref={containerRef} className={`relative select-none ${className}`} dir="rtl">
-      {/* Date Field Input */}
-      <div 
-        onClick={() => setIsOpen(!isOpen)}
-        className="relative cursor-pointer flex items-center justify-between"
+      <button
+        id={id}
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="w-full relative flex items-center justify-between px-4 py-3 pr-10 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-bold text-right hover:border-teal-500 transition-colors"
       >
-        <input
-          type="text"
-          readOnly
-          placeholder={placeholder}
-          value={selectedDate ? toPersianDigits(formatJalaliToString(selectedDate)) : ""}
-          className="w-full px-4 py-3 pr-10 rounded-xl bg-[#F8FCFC] border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-teal-500 focus:ring-teal-500 focus:ring-2 cursor-pointer font-bold text-right"
-        />
         <Calendar className="absolute right-3 top-3.5 w-4 h-4 text-slate-400 pointer-events-none" />
-      </div>
+        <span className={selectedDate ? "" : "text-slate-400 font-medium"}>
+          {selectedDate ? toPersianDigits(formatJalaliToString(selectedDate)) : placeholder}
+        </span>
+      </button>
 
-      {/* Popover Calendar */}
       {isOpen && (
-        <div className="absolute z-50 mt-2 right-0 left-0 sm:left-auto sm:w-[320px] bg-white rounded-2xl border border-slate-100 shadow-xl shadow-teal-950/10 p-4 animate-fade-in">
-          {/* Calendar Header with month and year selectors */}
+        <div className="absolute z-50 mt-2 right-0 left-0 sm:left-auto sm:w-[320px] bg-white dark:bg-[#121c20] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-4">
           <div className="flex items-center justify-between mb-4 gap-2">
             <button
               type="button"
               onClick={handlePrevMonth}
-              className="p-1.5 rounded-lg border border-slate-100 hover:bg-slate-50 transition-colors text-slate-500 hover:text-teal-600 cursor-pointer"
-              title="ماه قبل"
+              aria-label="ماه قبل"
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
 
-            {/* Selector Dropdowns */}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <div className="relative">
                 <select
+                  aria-label="انتخاب ماه"
                   value={currentView.jm}
-                  onChange={(e) => handleMonthChange(parseInt(e.target.value, 10))}
-                  className="appearance-none bg-teal-50/50 hover:bg-teal-50 text-teal-800 text-xs font-black px-2.5 py-1.5 pr-6 rounded-lg border border-teal-100/50 focus:outline-none cursor-pointer"
+                  onChange={(e) =>
+                    setCurrentView((prev) => ({ ...prev, jm: parseInt(e.target.value, 10), jd: 1 }))
+                  }
+                  className="appearance-none bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 text-xs font-black px-2.5 py-1.5 pr-6 rounded-lg border border-teal-200 dark:border-teal-800 focus:outline-none"
                 >
                   {JALALI_MONTH_NAMES.map((name, idx) => (
                     <option key={idx + 1} value={idx + 1}>
@@ -211,9 +164,12 @@ export default function JalaliDatePicker({
 
               <div className="relative">
                 <select
+                  aria-label="انتخاب سال"
                   value={currentView.jy}
-                  onChange={(e) => handleYearChange(parseInt(e.target.value, 10))}
-                  className="appearance-none bg-teal-50/50 hover:bg-teal-50 text-teal-800 text-xs font-black px-2.5 py-1.5 pr-6 rounded-lg border border-teal-100/50 focus:outline-none cursor-pointer"
+                  onChange={(e) =>
+                    setCurrentView((prev) => ({ ...prev, jy: parseInt(e.target.value, 10), jd: 1 }))
+                  }
+                  className="appearance-none bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 text-xs font-black px-2.5 py-1.5 pr-6 rounded-lg border border-teal-200 dark:border-teal-800 focus:outline-none"
                 >
                   {yearsRange.map((yr) => (
                     <option key={yr} value={yr}>
@@ -228,14 +184,13 @@ export default function JalaliDatePicker({
             <button
               type="button"
               onClick={handleNextMonth}
-              className="p-1.5 rounded-lg border border-slate-100 hover:bg-slate-50 transition-colors text-slate-500 hover:text-teal-600 cursor-pointer"
-              title="ماه بعد"
+              aria-label="ماه بعد"
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Weekday labels */}
           <div className="grid grid-cols-7 gap-1 mb-2 text-center text-[11px] font-black text-slate-400">
             <span>ش</span>
             <span>ی</span>
@@ -246,18 +201,21 @@ export default function JalaliDatePicker({
             <span>ج</span>
           </div>
 
-          {/* Days Grid */}
           <div className="grid grid-cols-7 gap-1 text-center">
-            {/* Blanks */}
             {blanks.map((b) => (
               <div key={`blank-${b}`} className="w-full aspect-square" />
             ))}
-
-            {/* Days list */}
             {days.map((day) => {
               const disabled = disablePastDates && isPastDate(day);
-              const active = isSelected(day);
-              const today = isToday(day);
+              const active =
+                selectedDate !== null &&
+                selectedDate.jy === currentView.jy &&
+                selectedDate.jm === currentView.jm &&
+                selectedDate.jd === day;
+              const today =
+                todayJalali.jy === currentView.jy &&
+                todayJalali.jm === currentView.jm &&
+                todayJalali.jd === day;
 
               return (
                 <button
@@ -265,14 +223,14 @@ export default function JalaliDatePicker({
                   key={`day-${day}`}
                   disabled={disabled}
                   onClick={() => handleDaySelect(day)}
-                  className={`w-full aspect-square rounded-lg flex items-center justify-center text-xs font-bold transition-all ${
+                  className={`w-full aspect-square rounded-lg flex items-center justify-center text-xs font-bold tabular-nums transition-colors ${
                     disabled
-                      ? "text-slate-300 bg-slate-50/40 line-through cursor-not-allowed"
+                      ? "text-slate-300 dark:text-slate-700 line-through cursor-not-allowed"
                       : active
-                      ? "bg-teal-600 text-white shadow-md shadow-teal-600/20 font-black"
+                      ? "bg-teal-700 text-white font-black"
                       : today
-                      ? "bg-teal-50 text-teal-700 border-2 border-teal-500/50 font-black"
-                      : "text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      ? "bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-500 font-black"
+                      : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                   }`}
                 >
                   {toPersianDigits(day)}
@@ -281,16 +239,15 @@ export default function JalaliDatePicker({
             })}
           </div>
 
-          {/* Today Button shortcut */}
-          <div className="border-t border-slate-100 mt-3 pt-3 flex justify-between items-center gap-2">
+          <div className="border-t border-slate-100 dark:border-slate-800 mt-3 pt-3 flex justify-between items-center gap-2">
             <button
               type="button"
               onClick={selectToday}
-              className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-black transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-200 text-xs font-black transition-colors"
             >
               امروز
             </button>
-            <span className="text-[10px] text-slate-400 font-bold">
+            <span className="text-[11px] text-slate-400 font-bold tabular-nums">
               امروز: {toPersianDigits(`${todayJalali.jy}/${todayJalali.jm}/${todayJalali.jd}`)}
             </span>
           </div>

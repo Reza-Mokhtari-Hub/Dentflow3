@@ -1,673 +1,1062 @@
-import React from "react";
-import { toast } from "../lib/toast";
-import { 
-  DollarSign, 
-  Plus, 
-  TrendingUp, 
-  CreditCard, 
-  FileText, 
-  CheckCircle, 
+import React, { useEffect, useState } from "react";
+import {
+  TrendingUp,
+  TrendingDown,
+  Wallet,
+  Plus,
+  Trash2,
+  FileText,
   Printer,
-  Mail 
+  Mail,
+  Download,
+  Calculator,
+  CreditCard,
+  RotateCcw,
 } from "lucide-react";
-import { motion } from "motion/react";
+import type {
+  CashRegisterClosing,
+  ClinicBranch,
+  ClinicConfig,
+  Invoice,
+  Patient,
+  Transaction,
+} from "../types/clinic";
+import { apiFetch } from "../lib/api";
+import { toast } from "../lib/toast";
+import { calculateInvoiceSummary, formatToman } from "../lib/finance";
+import StatCard from "./ui/StatCard";
+import StatusBadge from "./ui/StatusBadge";
+import ConfirmDialog from "./ui/ConfirmDialog";
+import Modal from "./ui/Modal";
 
 interface BillingTabProps {
-  transactions: any[];
-  setTransactions: React.Dispatch<React.SetStateAction<any[]>>;
-  isAddingTransaction: boolean;
-  setIsAddingTransaction: (val: boolean) => void;
-  newTxForm: any;
-  setNewTxForm: React.Dispatch<React.SetStateAction<any>>;
-  patients: any[];
-  invoicePatientId: string;
-  setInvoicePatientId: (val: string) => void;
-  invoiceItems: any[];
-  setInvoiceItems: React.Dispatch<React.SetStateAction<any[]>>;
-  invoiceDiscount: number;
-  setInvoiceDiscount: (val: number) => void;
-  invoiceCreated: any | null;
-  setInvoiceCreated: (val: any | null) => void;
-  isViewingInvoicePreview: boolean;
-  setIsViewingInvoicePreview: (val: boolean) => void;
-  billingTypeFilter: string;
-  setBillingTypeFilter: (val: string) => void;
-  clinicConfig: any;
+  transactions: Transaction[];
+  setTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>;
+  invoices: Invoice[];
+  setInvoices: React.Dispatch<React.SetStateAction<Invoice[]>>;
+  patients: Patient[];
+  clinicConfig: ClinicConfig;
   adminToken: string | null;
+  branches?: ClinicBranch[];
+  canWriteBilling?: boolean;
+  canExportBilling?: boolean;
 }
 
 export default function BillingTab({
   transactions,
   setTransactions,
-  isAddingTransaction,
-  setIsAddingTransaction,
-  newTxForm,
-  setNewTxForm,
+  invoices,
+  setInvoices,
   patients,
-  invoicePatientId,
-  setInvoicePatientId,
-  invoiceItems,
-  setInvoiceItems,
-  invoiceDiscount,
-  setInvoiceDiscount,
-  invoiceCreated,
-  setInvoiceCreated,
-  isViewingInvoicePreview,
-  setIsViewingInvoicePreview,
-  billingTypeFilter,
-  setBillingTypeFilter,
   clinicConfig,
   adminToken,
+  branches = [],
+  canWriteBilling = true,
+  canExportBilling = true,
 }: BillingTabProps) {
-  const totalIncome = transactions.filter(t => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
-  const totalExpense = transactions.filter(t => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
-  const netProfit = totalIncome - totalExpense;
+  const [subTab, setSubTab] = useState<"ledger" | "invoices" | "closing">("ledger");
+  const [busy, setBusy] = useState(false);
+  const [deleteTx, setDeleteTx] = useState<Transaction | null>(null);
+  const [deleteInv, setDeleteInv] = useState<Invoice | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
 
-  const handleAddTransaction = () => {
-    if (!newTxForm.amount || !newTxForm.description) {
-      toast.error("لطفاً مبلغ و شرح تراکنش را وارد فرمایید.");
-      return;
-    }
-    const amountNum = parseInt(newTxForm.amount) || 0;
-    const newTx = {
-      id: `T-${Math.floor(1000 + Math.random() * 9000)}`,
-      type: newTxForm.type,
-      amount: amountNum,
-      category: newTxForm.category,
-      date: newTxForm.date || "1405/04/12",
-      description: newTxForm.description,
-      patientId: newTxForm.patientId || undefined
-    };
-    setTransactions([newTx, ...transactions]);
-    setNewTxForm({
-      type: "income",
-      amount: "",
-      category: "treatment",
-      date: "1405/04/12",
-      description: "",
-      patientId: ""
-    });
-    setIsAddingTransaction(false);
-    toast.success("سند حسابداری با موفقیت به دفتر روزنامه صندوق الحاق شد.");
-  };
+  // Payment / Refund Modal
+  const [paymentModalInvoice, setPaymentModalInvoice] = useState<Invoice | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState<"cash" | "card" | "pos" | "transfer" | "installment">("pos");
+  const [payRef, setPayRef] = useState("");
 
-  const handleGenerateInvoicePreview = () => {
-    const activePatient = patients.find(p => p.id === invoicePatientId) || patients[0];
-    if (!activePatient) {
-      toast.error("بیماری یافت نشد.");
-      return;
-    }
-    const subtotal = invoiceItems.reduce((sum, item) => sum + (item.qty * item.unitPrice), 0);
-    const discountAmt = (subtotal * invoiceDiscount) / 100;
-    const taxedAmt = ((subtotal - discountAmt) * 9) / 100;
-    const grandTotal = subtotal - discountAmt + taxedAmt;
-    setInvoiceCreated({
-      patient: activePatient,
-      items: invoiceItems,
-      subtotal,
-      discountAmt,
-      taxedAmt,
-      grandTotal,
-      serialNo: Math.floor(100000 + Math.random() * 900000),
-      date: new Date().toLocaleDateString("fa-IR")
-    });
-    setIsViewingInvoicePreview(true);
-  };
+  const [refundModalInvoice, setRefundModalInvoice] = useState<Invoice | null>(null);
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundReason, setRefundReason] = useState("");
+  const [refundMethod, setRefundMethod] = useState<"cash" | "card" | "transfer">("card");
 
-  const [isEmailing, setIsEmailing] = React.useState(false);
+  // Cash Register Closings
+  const [closings, setClosings] = useState<CashRegisterClosing[]>([]);
+  const [closingSummary, setClosingSummary] = useState<{
+    cashReceipts: number;
+    cardReceipts: number;
+    transferReceipts: number;
+    totalRefunds: number;
+  } | null>(null);
+  const [closingDate, setClosingDate] = useState(
+    new Intl.DateTimeFormat("fa-IR-u-nu-latn").format(new Date())
+  );
+  const [openingCash, setOpeningCash] = useState("0");
+  const [actualCash, setActualCash] = useState("0");
+  const [closingNotes, setClosingNotes] = useState("");
 
-  const sendInvoiceEmail = async () => {
-    if (!invoiceCreated || !invoiceCreated.patient.email) {
-      toast.warning("ایمیل بیمار ثبت نشده است.");
-      return;
-    }
-    setIsEmailing(true);
+  const [txForm, setTxForm] = useState({
+    type: "income" as "income" | "expense",
+    amount: "",
+    category: "implant",
+    date: new Intl.DateTimeFormat("fa-IR-u-nu-latn").format(new Date()),
+    description: "",
+    patientId: "",
+  });
+
+  const [invPatientId, setInvPatientId] = useState(patients[0]?.id || "");
+  const [invItems, setInvItems] = useState([
+    { title: "خدمات درمانی دندانپزشکی", quantity: 1, unitPrice: 2500000 },
+  ]);
+  const [invDiscount, setInvDiscount] = useState(0);
+  const [invTaxRate, setInvTaxRate] = useState(clinicConfig.defaultTaxRate ?? 9);
+  const [invPaidAmount, setInvPaidAmount] = useState(0);
+  const [invDate, setInvDate] = useState(
+    new Intl.DateTimeFormat("fa-IR-u-nu-latn").format(new Date())
+  );
+
+  const loadCashClosings = async () => {
     try {
-      const itemsHtml = invoiceCreated.items.map((it: any) => `
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #eee;">${it.title}</td>
-          <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: center;">${it.qty}</td>
-          <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: left;">${it.unitPrice.toLocaleString("fa-IR")} تومان</td>
-        </tr>
-      `).join("");
+      const res = await apiFetch<{
+        ok: boolean;
+        closings: CashRegisterClosing[];
+        summary: {
+          cashReceipts: number;
+          cardReceipts: number;
+          transferReceipts: number;
+          totalRefunds: number;
+        };
+      }>("/api/finance/cash-closings", { token: adminToken });
+      setClosings(res.closings || []);
+      setClosingSummary(res.summary || null);
+    } catch {
+      // ignore
+    }
+  };
 
-      const bodyHtml = `
-        <div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; text-align: right; line-height: 1.6; padding: 20px; color: #333;">
-          <h2 style="color: #0d9488;">صورتحساب رسمی کلینیک دنت فلو</h2>
-          <p>سلام ${invoiceCreated.patient.fullName} عزیز،</p>
-          <p>صورتحساب شماره <b>${invoiceCreated.serialNo}</b> مورخ <b>${invoiceCreated.date}</b> جهت اطلاع و تسویه برای شما ارسال می‌گردد.</p>
-          
-          <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 13px;">
-            <thead>
-              <tr style="background: #f8fafc;">
-                <th style="padding: 8px; text-align: right; border-bottom: 2px solid #0d9488;">خدمت</th>
-                <th style="padding: 8px; text-align: center; border-bottom: 2px solid #0d9488;">تعداد</th>
-                <th style="padding: 8px; text-align: left; border-bottom: 2px solid #0d9488;">مبلغ واحد</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${itemsHtml}
-            </tbody>
-          </table>
+  useEffect(() => {
+    void loadCashClosings();
+  }, [adminToken]);
 
-          <div style="background: #f1f5f9; padding: 15px; border-radius: 10px; margin-top: 10px;">
-            <p style="margin: 5px 0;">جمع کل: ${invoiceCreated.subtotal.toLocaleString("fa-IR")} تومان</p>
-            <p style="margin: 5px 0; color: #e11d48;">تخفیف: ${invoiceCreated.discountAmt.toLocaleString("fa-IR")} تومان</p>
-            <p style="margin: 5px 0; font-weight: bold; font-size: 16px; color: #0f172a;">مبلغ قابل پرداخت: ${invoiceCreated.grandTotal.toLocaleString("fa-IR")} تومان</p>
-          </div>
+  const totalIncome = transactions
+    .filter((t) => t.type === "income")
+    .reduce((sum, t) => sum + t.amount, 0);
+  const totalExpense = transactions
+    .filter((t) => t.type === "expense")
+    .reduce((sum, t) => sum + t.amount, 0);
+  const netBalance = totalIncome - totalExpense;
 
-          <p style="margin-top: 20px;">با تشکر از اعتماد شما،<br/>تیم مدیریتی کلینیک دنت فلو</p>
-        </div>
-      `;
+  const liveSummary = calculateInvoiceSummary(invItems, invDiscount, invTaxRate, invPaidAmount);
 
-      const res = await fetch("/api/send-email", {
+  const handleCreateTransaction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numAmount = Math.round(Number(txForm.amount) || 0);
+    if (numAmount <= 0 || !txForm.description.trim()) {
+      toast.error("مبلغ و شرح تراکنش را به درستی وارد کنید.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ transaction: Transaction }>("/api/transactions", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${adminToken}`
-        },
-        body: JSON.stringify({
-          to: invoiceCreated.patient.email,
-          subject: `صورتحساب رسمی ${invoiceCreated.patient.fullName} - کلینیک دنت فلو`,
-          body: bodyHtml
-        })
+        token: adminToken,
+        body: JSON.stringify({ ...txForm, amount: numAmount }),
       });
-
-      const data = await res.json();
-      if (res.ok && data.success) {
-        toast.success("فاکتور با موفقیت به ایمیل بیمار ارسال شد.");
-      } else {
-        toast.error(data.error || "خطا در ارسال ایمیل.");
-      }
+      setTransactions((prev) => [res.transaction, ...prev]);
+      setTxForm((prev) => ({ ...prev, amount: "", description: "" }));
+      toast.success("تراکنش مالی با موفقیت ثبت شد.");
     } catch (err) {
-      toast.error("خطا در برقراری ارتباط با سرور.");
+      toast.error(err instanceof Error ? err.message : "خطا در ثبت تراکنش.");
     } finally {
-      setIsEmailing(false);
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteTransaction = async () => {
+    if (!deleteTx) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/api/transactions/${encodeURIComponent(deleteTx.id)}`, {
+        method: "DELETE",
+        token: adminToken,
+      });
+      setTransactions((prev) => prev.filter((t) => t.id !== deleteTx.id));
+      setDeleteTx(null);
+      toast.success("تراکنش حذف شد.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در حذف تراکنش.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invPatientId) {
+      toast.error("لطفاً بیمار را انتخاب کنید.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ invoice: Invoice }>("/api/invoices", {
+        method: "POST",
+        token: adminToken,
+        body: JSON.stringify({
+          patientId: invPatientId,
+          items: invItems,
+          discountPercent: invDiscount,
+          taxRate: invTaxRate,
+          paidAmount: invPaidAmount,
+          date: invDate,
+        }),
+      });
+      setInvoices((prev) => [res.invoice, ...prev]);
+      setPreviewInvoice(res.invoice);
+      toast.success(`فاکتور ${res.invoice.invoiceNumber} صادر و ذخیره شد.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در صدور فاکتور.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentModalInvoice) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ invoice: Invoice; transaction: Transaction }>(
+        `/api/finance/invoices/${encodeURIComponent(paymentModalInvoice.id)}/payments`,
+        {
+          method: "POST",
+          token: adminToken,
+          body: JSON.stringify({
+            amount: Number(payAmount) || 0,
+            method: payMethod,
+            reference: payRef.trim() || undefined,
+          }),
+        }
+      );
+      setInvoices((prev) => prev.map((inv) => (inv.id === res.invoice.id ? res.invoice : inv)));
+      if (res.transaction) setTransactions((prev) => [res.transaction, ...prev]);
+      setPaymentModalInvoice(null);
+      setPayAmount("");
+      setPayRef("");
+      toast.success("پرداخت روی فاکتور ثبت و دفتر کل بروزرسانی شد.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در ثبت پرداخت.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRecordRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundModalInvoice) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ invoice: Invoice; transaction: Transaction }>(
+        `/api/finance/invoices/${encodeURIComponent(refundModalInvoice.id)}/refunds`,
+        {
+          method: "POST",
+          token: adminToken,
+          body: JSON.stringify({
+            amount: Number(refundAmount) || 0,
+            reason: refundReason.trim(),
+            method: refundMethod,
+          }),
+        }
+      );
+      setInvoices((prev) => prev.map((inv) => (inv.id === res.invoice.id ? res.invoice : inv)));
+      if (res.transaction) setTransactions((prev) => [res.transaction, ...prev]);
+      setRefundModalInvoice(null);
+      setRefundAmount("");
+      setRefundReason("");
+      toast.success("استرداد وجه با رعایت سقف دریافتی ثبت شد.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در ثبت استرداد وجه.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCloseCashRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ closing: CashRegisterClosing }>("/api/finance/cash-closings", {
+        method: "POST",
+        token: adminToken,
+        body: JSON.stringify({
+          date: closingDate.trim(),
+          branchId: branches[0]?.id || "branch-main",
+          shift: "full_day",
+          openingCash: Number(openingCash) || 0,
+          actualCash: Number(actualCash) || 0,
+          notes: closingNotes.trim() || undefined,
+        }),
+      });
+      setClosings((prev) => [res.closing, ...prev]);
+      setClosingNotes("");
+      toast.success("گزارش بستن صندوق با محاسبه مغایرت ثبت شد.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در بستن صندوق.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadCsv = async (scope: "invoices" | "transactions") => {
+    try {
+      const headers: Record<string, string> = {};
+      if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
+      const res = await fetch(`/api/finance/export.csv?scope=${scope}`, {
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) {
+        toast.error("دسترسی خروجی CSV وجود ندارد.");
+        return;
+      }
+      const csvText = await res.text();
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `dentflow-${scope}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("فایل CSV دانلود شد.");
+    } catch {
+      toast.error("خطا در دانلود خروجی CSV.");
+    }
+  };
+
+  const handleDeleteInvoice = async () => {
+    if (!deleteInv) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/api/invoices/${encodeURIComponent(deleteInv.id)}`, {
+        method: "DELETE",
+        token: adminToken,
+      });
+      setInvoices((prev) => prev.filter((i) => i.id !== deleteInv.id));
+      setDeleteInv(null);
+      toast.success("فاکتور حذف شد.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در حذف فاکتور.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEmailInvoice = async (inv: Invoice) => {
+    const patient = patients.find((p) => p.id === inv.patientId);
+    if (!patient?.email) {
+      toast.warning("برای این بیمار ایمیل ثبت نشده است.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiFetch("/api/send-email", {
+        method: "POST",
+        token: adminToken,
+        body: JSON.stringify({
+          to: patient.email,
+          subject: `صورتحساب درمانی کلینیک دنت فلو - ${inv.invoiceNumber}`,
+          body: `<div dir="rtl"><h3>صورتحساب ${inv.invoiceNumber}</h3><p>بیمار: ${inv.patientName}</p><p>مبلغ قابل پرداخت: ${formatToman(inv.totalAmount)} تومان</p><p>مبلغ پرداخت‌شده: ${formatToman(inv.paidAmount)} تومان</p><p>مانده: ${formatToman(inv.remainingAmount)} تومان</p></div>`,
+        }),
+      });
+      toast.success(`صورتحساب به ${patient.email} ارسال شد.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در ارسال ایمیل صورتحساب.");
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="space-y-6 text-right" id="billing-management-tab" dir="rtl">
-      <div className="bg-teal-50/30 border border-teal-100/50 p-5 rounded-2xl">
-        <h3 className="text-base font-extrabold text-teal-800 flex items-center gap-2">
-          <DollarSign className="w-5 h-5 text-teal-600 animate-pulse" />
-          <span>سامانه مدیریت مالی، صندوق کلینیک و صدور فاکتور رسمی</span>
-        </h3>
-        <p className="text-slate-600 text-xs sm:text-sm font-medium mt-1">
-          گردش حساب زنده، سود خالص، مخارج جاری، و صدور پیش‌فاکتور یا فاکتور رسمی با اعمال تخفیف و مالیات برای مراجعین دنت فلو در این داشبورد یکپارچه قابل مدیریت است.
-        </p>
+    <div className="space-y-6 text-right" id="billing-tab">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard
+          label="مجموع درآمدهای ثبت‌شده"
+          value={formatToman(totalIncome)}
+          unit="تومان"
+          tone="teal"
+          icon={<TrendingUp className="w-5 h-5" />}
+        />
+        <StatCard
+          label="مجموع هزینه‌های کلینیک"
+          value={formatToman(totalExpense)}
+          unit="تومان"
+          tone="rose"
+          icon={<TrendingDown className="w-5 h-5" />}
+        />
+        <StatCard
+          label="تراز خالص مالی"
+          value={formatToman(netBalance)}
+          unit="تومان"
+          icon={<Wallet className="w-5 h-5" />}
+        />
       </div>
 
-      {/* Billing KPI Metrics Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4" id="billing-stats-dashboard">
-        <div className="bg-white border border-emerald-100 p-5 rounded-2xl text-right">
-          <span className="text-slate-400 font-extrabold text-[11px] block">کل درآمدهای صندوق کلینیک</span>
-          <span className="text-xl sm:text-2xl font-black text-emerald-600 block mt-2 font-mono">
-            {totalIncome.toLocaleString("fa-IR")}{" "}
-            <span className="text-xs font-bold text-slate-500">تومان</span>
-          </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setSubTab("ledger")}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold border ${
+              subTab === "ledger"
+                ? "bg-teal-700 text-white border-teal-700"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+            }`}
+          >
+            دفتر کل درآمد و هزینه
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("invoices")}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold border ${
+              subTab === "invoices"
+                ? "bg-teal-700 text-white border-teal-700"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+            }`}
+          >
+            فاکتورها، پرداخت و استرداد ({invoices.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("closing")}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1 ${
+              subTab === "closing"
+                ? "bg-teal-700 text-white border-teal-700"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+            }`}
+          >
+            <Calculator className="w-3.5 h-3.5" />
+            <span>بستن صندوق روزانه ({closings.length})</span>
+          </button>
         </div>
 
-        <div className="bg-white border border-rose-100 p-5 rounded-2xl text-right">
-          <span className="text-slate-400 font-extrabold text-[11px] block">مجموع هزینه‌ها و مخارج جاری</span>
-          <span className="text-xl sm:text-2xl font-black text-rose-600 block mt-2 font-mono">
-            {totalExpense.toLocaleString("fa-IR")}{" "}
-            <span className="text-xs font-bold text-slate-500">تومان</span>
-          </span>
-        </div>
-
-        <div className="bg-white border border-teal-100 p-5 rounded-2xl text-right">
-          <span className="text-slate-400 font-extrabold text-[11px] block">تراز مالی و سود خالص (Live Net)</span>
-          <span className={`text-xl sm:text-2xl font-black block mt-2 font-mono ${netProfit >= 0 ? "text-teal-600" : "text-rose-600"}`}>
-            {netProfit.toLocaleString("fa-IR")}{" "}
-            <span className="text-xs font-bold text-slate-500">تومان</span>
-          </span>
-        </div>
-
-        <div className="bg-white border border-amber-100 p-5 rounded-2xl text-right">
-          <span className="text-slate-400 font-extrabold text-[11px] block">تعداد تراکنش‌های ثبت‌شده</span>
-          <span className="text-xl sm:text-2xl font-black text-amber-600 block mt-2 font-mono">
-            {transactions.length.toLocaleString("fa-IR")}{" "}
-            <span className="text-xs font-bold text-slate-500">تراکنش</span>
-          </span>
-        </div>
-      </div>
-
-      {/* Financial Layout: Transaction Ledger and Invoice Builder */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT PANEL: Transaction Ledger (lg:col-span-7) */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 p-4 sm:p-5 rounded-2xl space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h4 className="text-xs sm:text-sm font-black text-slate-800 flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-teal-600" />
-              <span>دفتر معین صندوق و حسابداری کلینیک</span>
-            </h4>
+        {canExportBilling && (
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => setIsAddingTransaction(!isAddingTransaction)}
-              className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-[11px] transition-colors flex items-center gap-1 cursor-pointer border-none"
+              type="button"
+              onClick={() => void handleDownloadCsv("invoices")}
+              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{isAddingTransaction ? "انصراف" : "ثبت تراکنش دستی"}</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>CSV فاکتورها</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDownloadCsv("transactions")}
+              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>CSV تراکنش‌ها</span>
             </button>
           </div>
+        )}
+      </div>
 
-          {/* Add Manual Transaction Collapsible Form */}
-          {isAddingTransaction && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              className="p-4 rounded-xl border border-teal-100 bg-teal-50/20 space-y-3 text-xs text-right"
+      {subTab === "ledger" && (
+        <div className="space-y-5">
+          {canWriteBilling && (
+            <form
+              onSubmit={handleCreateTransaction}
+              className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3"
             >
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-slate-500 font-bold block">نوع تراکنش:</label>
-                  <select
-                    value={newTxForm.type}
-                    onChange={(e) => setNewTxForm({ ...newTxForm, type: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800 focus:outline-none text-right"
-                  >
-                    <option value="income">دریافت / درآمد صندوق</option>
-                    <option value="expense">مخارج / هزینه‌های جاری</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-slate-500 font-bold block">مبلغ تراکنش (تومان):</label>
-                  <input
-                    type="number"
-                    placeholder="مثال: 500000"
-                    value={newTxForm.amount}
-                    onChange={(e) => setNewTxForm({ ...newTxForm, amount: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-slate-500 font-bold block">دسته‌بندی:</label>
-                  <select
-                    value={newTxForm.category}
-                    onChange={(e) => setNewTxForm({ ...newTxForm, category: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800 focus:outline-none text-right"
-                  >
-                    <option value="treatment">درآمد حاصل از درمان بیمار</option>
-                    <option value="materials">خرید مواد و ملزومات دندانپزشکی</option>
-                    <option value="salary">حقوق پرسنل و کارانه پزشکان</option>
-                    <option value="rent">اجاره کلینیک و قبوض عمومی</option>
-                    <option value="other">سایر امور متفرقه صندوق</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-slate-500 font-bold block">تاریخ ثبت (شمسی):</label>
-                  <input
-                    type="text"
-                    value={newTxForm.date}
-                    onChange={(e) => setNewTxForm({ ...newTxForm, date: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800 focus:outline-none text-left"
-                    dir="ltr"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-slate-500 font-bold block">شرح تراکنش (ملاحظات):</label>
-                <input
-                  type="text"
-                  placeholder="مثال: تسویه قسط اول کامپوزیت خانم حسینی"
-                  value={newTxForm.description}
-                  onChange={(e) => setNewTxForm({ ...newTxForm, description: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800 focus:outline-none"
-                />
-              </div>
-
-              <button
-                onClick={handleAddTransaction}
-                className="w-full py-2 bg-teal-600 hover:bg-teal-700 text-white font-black rounded-xl cursor-pointer border-none"
-              >
-                ثبت سند مالی دفتری
-              </button>
-            </motion.div>
-          )}
-
-          {/* Transaction Filter and table list */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-400 font-bold">فیلتر تراکنش‌ها:</span>
-            <select
-              value={billingTypeFilter}
-              onChange={(e) => setBillingTypeFilter(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 font-bold text-slate-700 bg-slate-50 focus:outline-none text-right"
-            >
-              <option value="all">همه تراکنش‌ها (درآمد و هزینه)</option>
-              <option value="income">صرفاً درآمدها و دریافتی‌ها</option>
-              <option value="expense">صرفاً هزینه‌ها و مخارج صندوق</option>
-            </select>
-          </div>
-
-          <div className="overflow-x-auto border border-slate-100 rounded-2xl max-h-[380px] overflow-y-auto pr-1">
-            <table className="w-full text-right text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-black">
-                  <th className="p-3">کد سند</th>
-                  <th className="p-3">تاریخ</th>
-                  <th className="p-3">شرح بابت</th>
-                  <th className="p-3">مبلغ (تومان)</th>
-                  <th className="p-3 text-center">نوع</th>
-                  <th className="p-3"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {transactions
-                  .filter(t => billingTypeFilter === "all" ? true : t.type === billingTypeFilter)
-                  .map((t) => {
-                    const isInc = t.type === "income";
-                    return (
-                      <tr key={t.id} className="border-b border-slate-50 hover:bg-slate-50/50 font-bold text-slate-700">
-                        <td className="p-3 font-mono text-slate-400 text-[10px]">{t.id}</td>
-                        <td className="p-3 font-mono text-[10px] text-slate-500">{t.date}</td>
-                        <td className="p-3 leading-relaxed text-slate-800 text-[11px]">{t.description}</td>
-                        <td className={`p-3 font-mono ${isInc ? "text-emerald-600" : "text-rose-600"}`}>
-                          {isInc ? "+" : "-"}{t.amount.toLocaleString("fa-IR")}
-                        </td>
-                        <td className="p-3 text-center">
-                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
-                            isInc ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
-                          }`}>
-                            {isInc ? "دریافت" : "پرداخت"}
-                          </span>
-                        </td>
-                        <td className="p-3 text-left">
-                          <button
-                            onClick={() => {
-                              if (confirm("آیا از حذف این سند مالی اطمینان دارید؟")) {
-                                setTransactions(transactions.filter(tx => tx.id !== t.id));
-                              }
-                            }}
-                            className="text-rose-500 hover:text-rose-700 font-extrabold cursor-pointer border-none bg-transparent"
-                          >
-                            حذف
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* RIGHT PANEL: Official Invoice Builder (lg:col-span-5) */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 p-4 sm:p-5 rounded-2xl space-y-4">
-          <div className="border-b border-slate-100 pb-2">
-            <h4 className="text-xs sm:text-sm font-black text-slate-800 flex items-center gap-1.5">
-              <CreditCard className="w-4 h-4 text-teal-600" />
-              <span>صدور صورتحساب و پیش‌فاکتور بیمار</span>
-            </h4>
-          </div>
-
-          <div className="space-y-3 text-xs">
-            <div className="space-y-1">
-              <label className="text-slate-500 font-bold block">انتخاب مراجع یا بیمار:</label>
               <select
-                value={invoicePatientId}
-                onChange={(e) => setInvoicePatientId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-800 focus:outline-none text-right"
+                value={txForm.type}
+                onChange={(e) =>
+                  setTxForm((p) => ({ ...p, type: e.target.value as "income" | "expense" }))
+                }
+                className="sm:col-span-2 px-3 py-2.5 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs font-bold"
               >
-                {patients.map(p => (
-                  <option key={p.id} value={p.id}>{p.fullName} ({p.phone})</option>
+                <option value="income">درآمد</option>
+                <option value="expense">هزینه</option>
+              </select>
+              <input
+                type="number"
+                required
+                value={txForm.amount}
+                onChange={(e) => setTxForm((p) => ({ ...p, amount: e.target.value }))}
+                placeholder="مبلغ (تومان)"
+                className="sm:col-span-2 px-3 py-2.5 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs tabular-nums"
+              />
+              <input
+                type="text"
+                required
+                value={txForm.description}
+                onChange={(e) => setTxForm((p) => ({ ...p, description: e.target.value }))}
+                placeholder="شرح تراکنش..."
+                className="sm:col-span-4 px-3 py-2.5 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs"
+              />
+              <select
+                value={txForm.patientId}
+                onChange={(e) => setTxForm((p) => ({ ...p, patientId: e.target.value }))}
+                className="sm:col-span-2 px-3 py-2.5 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs"
+              >
+                <option value="">بدون پرونده</option>
+                {patients.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName}
+                  </option>
                 ))}
               </select>
-            </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="sm:col-span-2 px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold flex items-center justify-center gap-1"
+              >
+                <Plus className="w-4 h-4" />
+                <span>ثبت سند</span>
+              </button>
+            </form>
+          )}
 
-            {/* Invoice Items list */}
-            <div className="space-y-2">
-              <span className="text-slate-500 font-bold block">اقلام و تعرفه درمان‌های صورتحساب:</span>
-              {invoiceItems.map((item, index) => (
-                <div key={index} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-bold block text-[10px]">عنوان خدمت درمان:</label>
-                    <input
-                      type="text"
-                      value={item.title}
-                      onChange={(e) => {
-                        const updated = [...invoiceItems];
-                        updated[index].title = e.target.value;
-                        setInvoiceItems(updated);
-                      }}
-                      className="w-full px-2.5 py-1 bg-white border border-slate-200 rounded font-bold"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-[10px]">
-                    <div className="space-y-1">
-                      <label className="text-slate-400 font-bold block">تعداد واحد:</label>
-                      <input
-                        type="number"
-                        value={item.qty}
-                        onChange={(e) => {
-                          const updated = [...invoiceItems];
-                          updated[index].qty = parseInt(e.target.value) || 1;
-                          setInvoiceItems(updated);
-                        }}
-                        className="w-full px-2.5 py-1 bg-white border border-slate-200 rounded font-bold"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-slate-400 font-bold block">قیمت واحد (تومان):</label>
-                      <input
-                        type="number"
-                        value={item.unitPrice}
-                        onChange={(e) => {
-                          const updated = [...invoiceItems];
-                          updated[index].unitPrice = parseInt(e.target.value) || 0;
-                          setInvoiceItems(updated);
-                        }}
-                        className="w-full px-2.5 py-1 bg-white border border-slate-200 rounded font-bold font-mono text-left"
-                      />
-                    </div>
-                  </div>
-                  {invoiceItems.length > 1 && (
-                    <button
-                      onClick={() => setInvoiceItems(invoiceItems.filter((_, idx) => idx !== index))}
-                      className="text-[10px] text-rose-500 hover:text-rose-700 font-bold bg-transparent border-none cursor-pointer pt-1 block"
+          <div className="space-y-2.5">
+            {transactions.map((t) => (
+              <div
+                key={t.id}
+                className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md ${
+                        t.type === "income"
+                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                          : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                      }`}
                     >
-                      حذف این قلم
+                      {t.type === "income" ? "درآمد" : "هزینه"}
+                    </span>
+                    <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      {t.description}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 font-bold block mt-1 tabular-nums">
+                    {t.date} {t.patientId ? `• پرونده ${t.patientId}` : ""}{" "}
+                    {t.paymentMethod ? `• روش: ${t.paymentMethod}` : ""}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-black tabular-nums text-slate-900 dark:text-white">
+                    {formatToman(t.amount)} تومان
+                  </span>
+                  {canWriteBilling && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTx(t)}
+                      aria-label="حذف تراکنش"
+                      className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   )}
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                setInvoiceItems([...invoiceItems, { title: "خدمت جدید (ترمیم/معاینه/جراحی)", qty: 1, unitPrice: 1500000 }]);
-              }}
-              className="w-full py-1.5 rounded-lg border border-dashed border-teal-300 text-teal-700 bg-teal-50/20 hover:bg-teal-50/50 font-bold transition-colors cursor-pointer"
+      {subTab === "invoices" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {canWriteBilling && (
+            <form
+              onSubmit={handleCreateInvoice}
+              className="lg:col-span-6 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
             >
-              + افزودن ردیف یا درمان جدید به فاکتور
-            </button>
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <FileText className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                <span>صدور صورتحساب جدید</span>
+              </h4>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <label className="text-slate-500 font-bold block">درصد تخفیف بیمار (%):</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select
+                  value={invPatientId}
+                  onChange={(e) => setInvPatientId(e.target.value)}
+                  className="px-3 py-2.5 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                >
+                  {patients.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.fullName} ({p.id})
+                    </option>
+                  ))}
+                </select>
                 <input
-                  type="number"
-                  value={invoiceDiscount}
-                  onChange={(e) => setInvoiceDiscount(parseInt(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold"
+                  type="text"
+                  value={invDate}
+                  onChange={(e) => setInvDate(e.target.value)}
+                  placeholder="تاریخ فاکتور"
+                  className="px-3 py-2.5 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs tabular-nums"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-slate-500 font-bold block">مالیات ارزش افزوده (VAT):</label>
-                <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold" disabled>
-                  <option>۹ درصد قانونی</option>
-                </select>
+
+              <div className="space-y-2">
+                {invItems.map((item, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={item.title}
+                      onChange={(e) =>
+                        setInvItems((prev) =>
+                          prev.map((it, i) => (i === idx ? { ...it, title: e.target.value } : it))
+                        )
+                      }
+                      placeholder="شرح خدمت"
+                      className="col-span-6 px-3 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={item.quantity}
+                      onChange={(e) =>
+                        setInvItems((prev) =>
+                          prev.map((it, i) =>
+                            i === idx ? { ...it, quantity: Math.max(1, Number(e.target.value) || 1) } : it
+                          )
+                        )
+                      }
+                      className="col-span-2 px-2 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs text-center tabular-nums"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={item.unitPrice}
+                      onChange={(e) =>
+                        setInvItems((prev) =>
+                          prev.map((it, i) =>
+                            i === idx ? { ...it, unitPrice: Math.max(0, Number(e.target.value) || 0) } : it
+                          )
+                        )
+                      }
+                      className="col-span-4 px-2 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 text-xs tabular-nums"
+                    />
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInvItems((prev) => [...prev, { title: "", quantity: 1, unitPrice: 0 }])
+                  }
+                  className="text-xs font-bold text-teal-700 dark:text-teal-400"
+                >
+                  + افزودن ردیف
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">تخفیف (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={invDiscount}
+                    onChange={(e) => setInvDiscount(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">مالیات (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={invTaxRate}
+                    onChange={(e) => setInvTaxRate(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">پیش‌پرداخت (تومان)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={invPaidAmount}
+                    onChange={(e) => setInvPaidAmount(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">جمع کل:</span>
+                  <span className="font-bold tabular-nums">{formatToman(liveSummary.subtotal)} تومان</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">مبلغ نهایی (پس از تخفیف و مالیات):</span>
+                  <span className="font-black text-teal-700 dark:text-teal-400 tabular-nums">
+                    {formatToman(liveSummary.totalAmount)} تومان
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold"
+              >
+                {busy ? "در حال ثبت..." : "ثبت و صدور فاکتور"}
+              </button>
+            </form>
+          )}
+
+          <div className={`${canWriteBilling ? "lg:col-span-6" : "lg:col-span-12"} space-y-3`}>
+            {invoices.map((inv) => (
+              <div
+                key={inv.id}
+                className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2.5"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-mono text-xs font-black text-teal-700 dark:text-teal-400">
+                      {inv.invoiceNumber}
+                    </span>
+                    <h5 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      {inv.patientName}
+                    </h5>
+                  </div>
+                  <StatusBadge
+                    status={inv.status}
+                    customLabel={inv.status === "refunded" ? "استرداد شده" : undefined}
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+                  <span>کل: {formatToman(inv.totalAmount)}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400">پرداختی: {formatToman(inv.paidAmount)}</span>
+                  <span className="text-amber-700 dark:text-amber-400">مانده: {formatToman(inv.remainingAmount)}</span>
+                </div>
+                {(inv.refundedAmount || 0) > 0 && (
+                  <p className="text-[11px] font-bold text-rose-600">
+                    مبلغ مسترد شده: {formatToman(inv.refundedAmount || 0)} تومان
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  {canWriteBilling && inv.remainingAmount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentModalInvoice(inv);
+                        setPayAmount(String(inv.remainingAmount));
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center gap-1"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>ثبت پرداخت</span>
+                    </button>
+                  )}
+                  {canWriteBilling && inv.paidAmount > (inv.refundedAmount || 0) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRefundModalInvoice(inv);
+                        setRefundAmount(String(inv.paidAmount - (inv.refundedAmount || 0)));
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>استرداد</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewInvoice(inv)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>چاپ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleEmailInvoice(inv)}
+                    className="px-3 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 text-xs font-bold flex items-center gap-1"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>ایمیل</span>
+                  </button>
+                  {canWriteBilling && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteInv(inv)}
+                      aria-label="حذف فاکتور"
+                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {subTab === "closing" && (
+        <div className="space-y-5 text-xs">
+          {closingSummary && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <span className="text-slate-500 block">دریافتی نقد</span>
+                <span className="text-sm font-black tabular-nums">{formatToman(closingSummary.cashReceipts)} تومان</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <span className="text-slate-500 block">کارت‌خوان / پوز</span>
+                <span className="text-sm font-black tabular-nums">{formatToman(closingSummary.cardReceipts)} تومان</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <span className="text-slate-500 block">انتقال بانکی</span>
+                <span className="text-sm font-black tabular-nums">{formatToman(closingSummary.transferReceipts)} تومان</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800">
+                <span className="text-rose-700 dark:text-rose-300 block">مجموع استردادها</span>
+                <span className="text-sm font-black tabular-nums">{formatToman(closingSummary.totalRefunds)} تومان</span>
               </div>
             </div>
+          )}
 
-            <div className="pt-2">
+          {canWriteBilling && (
+            <form onSubmit={handleCloseCashRegister} className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
+              <input
+                type="text"
+                required
+                value={closingDate}
+                onChange={(e) => setClosingDate(e.target.value)}
+                placeholder="تاریخ صندوق"
+                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
+              />
+              <input
+                type="number"
+                value={openingCash}
+                onChange={(e) => setOpeningCash(e.target.value)}
+                placeholder="تنخواه اول وقت (تومان)"
+                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 tabular-nums"
+              />
+              <input
+                type="number"
+                required
+                value={actualCash}
+                onChange={(e) => setActualCash(e.target.value)}
+                placeholder="نقد شمارش‌شده داخل صندوق"
+                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 tabular-nums"
+              />
+              <input
+                type="text"
+                value={closingNotes}
+                onChange={(e) => setClosingNotes(e.target.value)}
+                placeholder="توضیح مغایرت احتمالی..."
+                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
+              />
+              <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-teal-700 text-white font-extrabold">
+                ثبت بستن صندوق
+              </button>
+            </form>
+          )}
+
+          <div className="space-y-2.5">
+            {closings.map((c) => (
+              <div key={c.id} className="p-4 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="font-extrabold">تاریخ: {c.date}</span>
+                  <span className="text-slate-500 mr-3">مسئول بستن: {c.closedBy}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-4 tabular-nums">
+                  <span>نقد مورد انتظار: {formatToman(c.expectedCash)}</span>
+                  <span>نقد شمارش‌شده: {formatToman(c.actualCash)}</span>
+                  <span className={`font-black ${c.discrepancy === 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                    مغایرت: {formatToman(c.discrepancy)} تومان
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Payment Modal */}
+      <Modal
+        open={Boolean(paymentModalInvoice)}
+        onClose={() => setPaymentModalInvoice(null)}
+        title={`ثبت پرداخت بابت ${paymentModalInvoice?.invoiceNumber || ""}`}
+      >
+        <form onSubmit={handleRecordPayment} className="space-y-3 text-right text-xs">
+          <p className="text-slate-500">
+            مانده قابل پرداخت: <strong className="text-teal-700">{formatToman(paymentModalInvoice?.remainingAmount || 0)} تومان</strong>
+          </p>
+          <input
+            type="number"
+            required
+            min={1}
+            max={paymentModalInvoice?.remainingAmount || undefined}
+            value={payAmount}
+            onChange={(e) => setPayAmount(e.target.value)}
+            placeholder="مبلغ پرداخت (تومان)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 tabular-nums"
+          />
+          <select
+            value={payMethod}
+            onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
+          >
+            <option value="pos">دستگاه کارتخوان (POS)</option>
+            <option value="cash">نقدی (صندوق)</option>
+            <option value="card">کارت به کارت</option>
+            <option value="transfer">انتقال شبا / پایا</option>
+            <option value="installment">قسط دوره‌ای</option>
+          </select>
+          <input
+            type="text"
+            value={payRef}
+            onChange={(e) => setPayRef(e.target.value)}
+            placeholder="شماره پیگیری تراکنش (اختیاری)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setPaymentModalInvoice(null)} className="px-4 py-2 rounded-xl border border-slate-200">
+              انصراف
+            </button>
+            <button type="submit" disabled={busy} className="px-5 py-2 rounded-xl bg-teal-700 text-white font-extrabold">
+              ثبت قطعی پرداخت
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Refund Modal */}
+      <Modal
+        open={Boolean(refundModalInvoice)}
+        onClose={() => setRefundModalInvoice(null)}
+        title={`استرداد وجه ${refundModalInvoice?.invoiceNumber || ""}`}
+      >
+        <form onSubmit={handleRecordRefund} className="space-y-3 text-right text-xs">
+          <p className="text-slate-500">
+            حداکثر مبلغ قابل استرداد: <strong className="text-rose-600">{formatToman((refundModalInvoice?.paidAmount || 0) - (refundModalInvoice?.refundedAmount || 0))} تومان</strong>
+          </p>
+          <input
+            type="number"
+            required
+            min={1}
+            max={Math.max(1, (refundModalInvoice?.paidAmount || 0) - (refundModalInvoice?.refundedAmount || 0))}
+            value={refundAmount}
+            onChange={(e) => setRefundAmount(e.target.value)}
+            placeholder="مبلغ استرداد (تومان)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 tabular-nums"
+          />
+          <select
+            value={refundMethod}
+            onChange={(e) => setRefundMethod(e.target.value as typeof refundMethod)}
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
+          >
+            <option value="card">کارت به کارت</option>
+            <option value="transfer">حواله بانکی</option>
+            <option value="cash">نقد از صندوق</option>
+          </select>
+          <input
+            type="text"
+            required
+            value={refundReason}
+            onChange={(e) => setRefundReason(e.target.value)}
+            placeholder="دلیل قانونی استرداد وجه *"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setRefundModalInvoice(null)} className="px-4 py-2 rounded-xl border border-slate-200">
+              انصراف
+            </button>
+            <button type="submit" disabled={busy} className="px-5 py-2 rounded-xl bg-rose-600 text-white font-extrabold">
+              ثبت استرداد
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Printable Invoice Preview Modal */}
+      <Modal
+        open={Boolean(previewInvoice)}
+        onClose={() => setPreviewInvoice(null)}
+        title={`صورتحساب ${previewInvoice?.invoiceNumber || ""}`}
+        maxWidthClass="max-w-xl"
+      >
+        {previewInvoice && (
+          <div className="space-y-4 text-right text-xs sm:text-sm">
+            <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <p className="font-black text-teal-700 dark:text-teal-400">کلینیک دندانپزشکی دنت فلو</p>
+                <p className="text-xs text-slate-500">{clinicConfig.doctorName}</p>
+              </div>
+              <div className="text-left font-mono text-xs">
+                <p>{previewInvoice.invoiceNumber}</p>
+                <p>{previewInvoice.date}</p>
+              </div>
+            </div>
+            <p className="font-bold">بیمار: {previewInvoice.patientName} ({previewInvoice.patientPhone})</p>
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-900">
+                  <tr>
+                    <th className="p-2.5 text-right">شرح</th>
+                    <th className="p-2.5 text-center">تعداد</th>
+                    <th className="p-2.5 text-left">مبلغ (تومان)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewInvoice.items.map((it) => (
+                    <tr key={it.id} className="border-t border-slate-100 dark:border-slate-800">
+                      <td className="p-2.5">{it.title}</td>
+                      <td className="p-2.5 text-center tabular-nums">{it.quantity}</td>
+                      <td className="p-2.5 text-left tabular-nums">{formatToman(it.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="space-y-1 text-xs bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl">
+              <div className="flex justify-between">
+                <span>جمع کل:</span>
+                <span className="tabular-nums">{formatToman(previewInvoice.subtotal)} تومان</span>
+              </div>
+              <div className="flex justify-between">
+                <span>تخفیف ({previewInvoice.discountPercent}%):</span>
+                <span className="tabular-nums">{formatToman(previewInvoice.discountAmount)} تومان</span>
+              </div>
+              <div className="flex justify-between">
+                <span>مالیات ({previewInvoice.taxRate}%):</span>
+                <span className="tabular-nums">{formatToman(previewInvoice.taxAmount)} تومان</span>
+              </div>
+              <div className="flex justify-between font-black text-teal-700 dark:text-teal-400 pt-1 border-t border-slate-200 dark:border-slate-800">
+                <span>مبلغ قابل پرداخت:</span>
+                <span className="tabular-nums">{formatToman(previewInvoice.totalAmount)} تومان</span>
+              </div>
+            </div>
+            <div className="flex justify-end no-print">
               <button
-                onClick={handleGenerateInvoicePreview}
-                className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl transition-all cursor-pointer border-none flex items-center justify-center gap-2"
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-extrabold flex items-center gap-1.5"
               >
-                <FileText className="w-4 h-4 text-teal-400" />
-                <span>پیش‌نمایش صورتحساب رسمی دنت فلو</span>
+                <Printer className="w-4 h-4" />
+                <span>چاپ فاکتور</span>
               </button>
             </div>
           </div>
+        )}
+      </Modal>
 
-          {/* Paper Invoice Preview modal or section */}
-          {isViewingInvoicePreview && invoiceCreated && (
-            <motion.div
-              id="printable-invoice-block"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-white border-2 border-slate-800 p-6 rounded-2xl text-right space-y-6 text-xs text-slate-800 shadow-xl shadow-slate-900/15"
-            >
-              <style dangerouslySetInnerHTML={{ __html: `
-                @media print {
-                  body * {
-                    visibility: hidden !important;
-                  }
-                  #printable-invoice-block, #printable-invoice-block * {
-                    visibility: visible !important;
-                  }
-                  #printable-invoice-block {
-                    position: absolute;
-                    left: 0;
-                    top: 0;
-                    width: 100%;
-                    padding: 24px;
-                    border: none !important;
-                    box-shadow: none !important;
-                  }
-                  .no-print {
-                    display: none !important;
-                  }
-                }
-              `}} />
-              {/* Invoice Paper Header */}
-              <div className="flex justify-between items-start border-b-2 border-slate-800 pb-4 gap-2">
-                <div>
-                  <h2 className="text-base font-black text-slate-900">کلینیک تخصصی دیجیتال دنت فلو</h2>
-                  <p className="text-[10px] text-slate-500 font-bold mt-1">صورتحساب رسمی ارائه خدمات دندانپزشکی زیبایی و جراحی</p>
-                </div>
-                <div className="text-left font-bold text-slate-500 space-y-0.5">
-                  <div>شماره فاکتور: <span className="font-mono text-slate-800 text-[11px]">{invoiceCreated.serialNo}</span></div>
-                  <div>تاریخ: <span className="font-mono text-slate-800 text-[11px]">{invoiceCreated.date}</span></div>
-                </div>
-              </div>
+      <ConfirmDialog
+        open={Boolean(deleteTx)}
+        onCancel={() => setDeleteTx(null)}
+        onConfirm={() => void handleDeleteTransaction()}
+        title="حذف تراکنش"
+        message={`آیا از حذف تراکنش «${deleteTx?.description || ""}» اطمینان دارید؟`}
+        loading={busy}
+      />
 
-              {/* Patient info inside Invoice */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200 font-bold text-slate-700">
-                <div>خریدار / مراجع: <span className="text-slate-900 font-extrabold">{invoiceCreated.patient.fullName}</span></div>
-                <div>تلفن همراه: <span className="text-slate-900 font-mono" dir="ltr">{invoiceCreated.patient.phone}</span></div>
-                <div>کد ملی: <span className="text-slate-900 font-mono">{invoiceCreated.patient.nationalId}</span></div>
-                <div>پزشک معالج: <span className="text-slate-900 font-extrabold">{clinicConfig.doctorName}</span></div>
-              </div>
-
-              {/* Invoice table */}
-              <div className="overflow-x-auto border border-slate-800 rounded-lg">
-                <table className="w-full text-right text-[11px] font-bold text-slate-800">
-                  <thead className="bg-slate-100 border-b border-slate-800">
-                    <tr>
-                      <th className="p-2">ردیف</th>
-                      <th className="p-2">شرح خدمت درمان دهان و دندان</th>
-                      <th className="p-2 text-center">تعداد / واحد</th>
-                      <th className="p-2">مبلغ واحد</th>
-                      <th className="p-2">مبلغ کل (تومان)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invoiceCreated.items.map((it: any, index: number) => (
-                      <tr key={index} className="border-b border-slate-200 last:border-none">
-                        <td className="p-2 font-mono text-slate-400">{index + 1}</td>
-                        <td className="p-2 font-extrabold text-slate-900">{it.title}</td>
-                        <td className="p-2 text-center font-mono">{it.qty}</td>
-                        <td className="p-2 font-mono">{it.unitPrice.toLocaleString("fa-IR")}</td>
-                        <td className="p-2 font-mono text-slate-900">{(it.qty * it.unitPrice).toLocaleString("fa-IR")}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Calculation box */}
-              <div className="flex justify-end">
-                <div className="w-full sm:w-2/3 border border-slate-800 rounded-xl overflow-hidden font-bold text-slate-700">
-                  <div className="grid grid-cols-2 p-2 border-b border-slate-200 bg-slate-50/50">
-                    <span>جمع کل خدمات:</span>
-                    <span className="font-mono text-slate-900 text-left">{invoiceCreated.subtotal.toLocaleString("fa-IR")} تومان</span>
-                  </div>
-                  <div className="grid grid-cols-2 p-2 border-b border-slate-200 text-rose-600 bg-rose-50/10">
-                    <span>کسر تخفیف ({invoiceDiscount}%):</span>
-                    <span className="font-mono text-left">-{invoiceCreated.discountAmt.toLocaleString("fa-IR")} تومان</span>
-                  </div>
-                  <div className="grid grid-cols-2 p-2 border-b border-slate-200 bg-slate-50/50">
-                    <span>مالیات ارزش افزوده (۹٪):</span>
-                    <span className="font-mono text-slate-900 text-left">+{invoiceCreated.taxedAmt.toLocaleString("fa-IR")} تومان</span>
-                  </div>
-                  <div className="grid grid-cols-2 p-2 bg-teal-50 text-teal-800 text-xs sm:text-sm font-black">
-                    <span>مبلغ قابل پرداخت نهایی:</span>
-                    <span className="font-mono text-left">{invoiceCreated.grandTotal.toLocaleString("fa-IR")} تومان</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Stamp and controls */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t-2 border-slate-800 pt-4">
-                <div className="text-[10px] text-slate-400 font-extrabold text-center sm:text-right">
-                  * این سند معتبر بوده و از طرف مراجع مالی کلینیک دیجیتال دنت فلو مورد تایید می‌باشد.
-                </div>
-                <div className="flex items-center gap-2 no-print">
-                  <button
-                    onClick={() => {
-                      const finalTx = {
-                        id: `T-INV-${Math.floor(1000 + Math.random() * 9000)}`,
-                        type: "income",
-                        amount: invoiceCreated.grandTotal,
-                        category: "treatment",
-                        date: invoiceCreated.date,
-                        description: `تسویه صورتحساب شماره ${invoiceCreated.serialNo} بیمار ${invoiceCreated.patient.fullName}`,
-                        patientId: invoiceCreated.patient.id
-                      };
-                      setTransactions([finalTx, ...transactions]);
-                      setIsViewingInvoicePreview(false);
-                      setInvoiceCreated(null);
-                      toast.success("فاکتور تایید نهایی شد و تراز کل گراند توتال به عنوان دریافت درآمد وارد صندوق دفتری کلینیک شد.");
-                    }}
-                    className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl cursor-pointer border-none flex items-center gap-1.5 shadow-md shadow-emerald-600/10"
-                  >
-                    <CheckCircle className="w-3.5 h-3.5" />
-                    <span>ثبت و صدور نهایی صورتحساب</span>
-                  </button>
-
-                  <button
-                    onClick={sendInvoiceEmail}
-                    disabled={isEmailing || !invoiceCreated.patient.email}
-                    className="px-3 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl cursor-pointer border-none flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>{isEmailing ? "در حال ارسال..." : "ارسال به ایمیل بیمار"}</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      window.print();
-                    }}
-                    className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold rounded-xl cursor-pointer border-none flex items-center gap-1"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>چاپ فاکتور</span>
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </div>
-      </div>
+      <ConfirmDialog
+        open={Boolean(deleteInv)}
+        onCancel={() => setDeleteInv(null)}
+        onConfirm={() => void handleDeleteInvoice()}
+        title="حذف فاکتور"
+        message={`آیا از حذف فاکتور «${deleteInv?.invoiceNumber || ""}» اطمینان دارید؟`}
+        loading={busy}
+      />
     </div>
   );
 }

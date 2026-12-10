@@ -1,142 +1,55 @@
-# DentFlow — Dental Clinic Web Platform & Management System
+# کلینیک دندانپزشکی دنت فلو | DentFlow Platform (Phase 2)
 
-A full-stack web application built for modern dental clinics, featuring a Persian (RTL) public website, online appointment booking with a Jalali calendar, a patient portal with OTP authentication, and a multi-module clinic admin dashboard.
-
-Developed and maintained by **[Reza Mokhtari](https://github.com/Reza-Mokhtari-Hub)**.
+پلتفرم جامع مدیریت کلینیک دندانپزشکی، پرونده بالینی الکترونیک (EHR)، مالی و صندوق، انبار و استریلیزاسیون، لابراتوار دندانسازی، داشبورد هوش تجاری (BI)، وب‌سایت عمومی کلینیک و پورتال خودخدمت بیمار — طراحی‌شده با رابط فارسی راست‌به‌چپ (RTL)، تم روشن و تاریک و معماری Full-Stack TypeScript.
 
 ---
 
-## Overview
+## معماری و فناوری‌ها
 
-DentFlow combines a clinic landing experience with day-to-day operational tools in a single codebase. Patients can browse treatments, inspect before-and-after smile cases, read dental care articles, book appointments by shift capacity, and log into their personal portal to track treatment plans and prescriptions. Clinic staff get an integrated dashboard covering appointments, 32-tooth dental charting, billing, content publishing, and analytics.
-
----
-
-## Features
-
-### Public Website & Booking
-- **RTL Persian Interface**: Responsive layout with light/dark theme toggle and custom Persian typography.
-- **Services & Smile Gallery**: Dynamic treatment catalog with pricing estimates and an interactive before/after gallery.
-- **Jalali Online Booking**: Custom Persian calendar picker with configurable morning/afternoon shift capacities and booking tracking by ID.
-- **Blog & SEO**: Article reader with clean URLs, `sitemap.xml`, `robots.txt`, and Schema.org JSON-LD structured data.
-- **Online Consultation Widget**: Built-in clinic Q&A chat widget for common treatment, pricing, installment, and location inquiries.
-
-### Patient Portal
-- **Email OTP Authentication**: Passwordless login flow via one-time verification codes sent over SMTP.
-- **Medical & Dental Records**: Read-only access to personal treatment plans, dental status, and prescriptions.
-- **Direct Clinic Messaging**: Asynchronous chat thread between the patient and clinic staff.
-- **Review Submission**: Verified patients can submit treatment reviews for moderation.
-
-### Admin Dashboard
-- **Appointments & Shift Control**: Approve, reschedule, comment on, or cancel bookings and adjust daily shift capacities.
-- **Patient Records & Odontogram**: Manage patient profiles, interactive 32-tooth dental charts, prescriptions, and direct messages.
-- **Financial Ledger**: Track clinic income, material/operational expenses, and patient payment history.
-- **Dual-Mode Article Editor**: Rich-text HTML editor (`react-quill-new`) alongside a block-based editor, complete with live preview and draft autosave.
-- **Clinic CMS & Analytics**: Edit services, gallery items, contact details, patient reviews, and view booking/revenue charts (`Recharts`).
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, `@fontsource/vazirmatn`, Lucide React, Motion, Recharts, React Quill, DOMPurify
+- **Backend:** Express.js (`server.ts` + ماژول‌های `server/routes/*`), Zod validation, Helmet security headers, `express-rate-limit`, `bcryptjs` (cost 12), HMAC-SHA256 HttpOnly Session Cookies + Bearer token, RFC 6238 TOTP MFA
+- **Database:** MongoDB + Mongoose (`server/models.ts`, `server/db.ts`) با Seed غیرمخرب و حالت Demo حافظه (`demo-in-memory`) در نبود MongoDB
+- **Testing:** Vitest + Supertest + Testing Library (`npm test`)
 
 ---
 
-## Tech Stack
+## نقش‌ها و کنترل دسترسی (RBAC)
 
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, Motion, Recharts, Lucide Icons, React Quill, DOMPurify
-- **Backend**: Node.js, Express, TypeScript (`tsx` in development, `esbuild` bundle for production)
-- **Database**: MongoDB (with automatic local JSON fallback in `data/clinic-data.json` when no database URI is configured)
-- **Email**: Nodemailer (Gmail SMTP)
-
----
-
-## Project Structure
-
-```text
-├── api/
-│   └── index.ts            # Serverless entry point (Vercel)
-├── data/                   # Local JSON state fallback
-├── public/                 # Static assets, SVG illustrations, uploads
-├── src/
-│   ├── components/         # UI sections, Admin tabs, Patient portal, RichTextEditor
-│   ├── lib/                # Client utilities & toast notifications
-│   ├── App.tsx             # Main application & routing state
-│   ├── data.ts             # Initial clinic seed data & types
-│   ├── index.css           # Tailwind setup & custom editor/theme styles
-│   └── main.tsx            # React entry point
-├── server.ts               # Express API server & Vite middleware
-├── index.html              # HTML shell & Schema.org metadata
-├── vercel.json             # Vercel routing config
-├── netlify.toml            # Netlify build config
-└── package.json
-```
+۸ نقش عملیاتی با ۲۸ مجوز دانه‌درشت در سمت سرور (`server/auth.ts`):
+1. `owner` (مالک / مدیرکل)
+2. `clinic_manager` (مدیر داخلی کلینیک)
+3. `receptionist` (پذیرش و نوبت‌دهی — بدون دسترسی به یادداشت‌های حساس بالینی و گزارش‌های مالی کلان)
+4. `dentist` (دندانپزشک — تنها مجاز به تایید بالینی نسخه‌ها `prescriptions:approve`)
+5. `dental_assistant` (دستیار دندانپزشک — ثبت چرخه اتوکلاو کلاس B و پشتیبانی چارت بدون مجوز تایید نسخه)
+6. `accountant` (حسابدار — فاکتور، پرداخت، استرداد سقف‌دار، بستن صندوق، خروجی CSV)
+7. `content_manager` (مدیر محتوا — مقالات، خدمات، صفحات CMS و دیدگاه‌ها بدون دسترسی به پرونده بیماران)
+8. `inventory_manager` (مدیر انبار و تجهیزات — انبارداری، سفارش خرید، تجهیزات و نگهداری بدون دسترسی به اطلاعات پزشکی)
 
 ---
 
-## Getting Started
+## متغیرهای محیطی (`.env.example`)
 
-### Prerequisites
-- **Node.js** v18 or higher
-- **npm**
-- Optional: a **MongoDB** instance (Atlas or local) and a **Gmail** account with an App Password for OTP emails
-
-### Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/Reza-Mokhtari-Hub/dentflow.git
-   cd dentflow
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Set up environment variables:
-   ```bash
-   cp .env.example .env
-   ```
-
-   Configure `.env` as needed:
-
-   | Variable | Required | Description |
-   | :--- | :--- | :--- |
-   | `MONGODB_URI` | No | MongoDB connection string. If omitted, data is stored locally in `data/clinic-data.json`. |
-   | `GMAIL_USER` | No | Gmail address used by Nodemailer to send patient OTP codes and notifications. |
-   | `GMAIL_PASS` | No | Gmail App Password corresponding to `GMAIL_USER`. |
-   | `GEMINI_API_KEY` | No | Optional API key for automated consultation responses and article draft helpers. |
-
-4. Run the development server:
-   ```bash
-   npm run dev
-   ```
-   The app and API will be available at `http://localhost:3000`.
+| متغیر | توضیح |
+| --- | --- |
+| `MONGODB_URI` | رشته اتصال MongoDB Atlas یا محلی (در صورت نبود آن، حالت `demo-in-memory` فعال است) |
+| `SESSION_SECRET` | کلید تصادفی حداقل ۳۲ کاراکتری برای امضای نشست و لینک فایل‌های خصوصی |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | راه‌اندازی خودکار حساب مالک در اولین اجرا (یا استفاده از فرم راه‌اندازی اولیه) |
+| `GEMINI_API_KEY` | کلید API سرویس Gemini (تنها در سمت سرور) |
+| `GMAIL_USER` / `GMAIL_PASS` | تنظیمات ارسال واقعی ایمیل / OTP از طریق SMTP جیمیل |
+| `SMS_WEBHOOK_URL` / `SMS_API_KEY` | وب‌هوک و کلید درگاه پیامک |
+| `WHATSAPP_WEBHOOK_URL` / `WHATSAPP_API_TOKEN` | وب‌هوک و توکن درگاه واتساپ |
+| `STORAGE_PROVIDER` / `STORAGE_BUCKET` / `STORAGE_ENDPOINT` / `STORAGE_ACCESS_KEY` | تنظیمات مخزن فایل‌های محرمانه بالینی |
+| `APP_URL` | آدرس دامنه سایت برای `sitemap.xml`، `robots.txt` و بررسی CSRF |
 
 ---
 
-## Scripts
+## دستورات اجرا و آزمایش
 
-- `npm run dev` — Starts Express with Vite middleware on port `3000`
-- `npm run build` — Builds the client into `dist/` and bundles `server.ts` into `dist/server.cjs`
-- `npm start` — Runs the compiled production server (`node dist/server.cjs`)
-- `npm run lint` — Runs TypeScript type checking (`tsc --noEmit`)
-
----
-
-## Deployment
-
-### Node.js Server
 ```bash
-npm run build
-npm start
+npm install
+npm run dev      # سرور توسعه روی پورت 3000
+npm run lint     # بررسی تایپ‌اسکریپت
+npm test         # اجرای کامل تست‌های فاز ۱ و فاز ۲
+npm run build    # ساخت کلاینت و سرور
+npm start        # اجرای نسخه تولیدی
 ```
-
-### Vercel
-This repository includes `vercel.json` and `api/index.ts`. Push the project to GitHub under your account, import it in Vercel, add your environment variables in project settings, and deploy.
-
----
-
-## Author
-
-**Reza Mokhtari**  
-GitHub: [@Reza-Mokhtari-Hub](https://github.com/Reza-Mokhtari-Hub)
-
-## License
-
-This project is licensed under the Apache-2.0 License.

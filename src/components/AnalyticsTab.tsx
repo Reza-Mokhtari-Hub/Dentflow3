@@ -1,199 +1,321 @@
-import React from "react";
-import { Activity } from "lucide-react";
-import { 
-  ResponsiveContainer, 
-  PieChart, 
-  Pie, 
-  Cell, 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  Tooltip, 
-  Legend, 
-  AreaChart, 
-  Area 
+import React, { useEffect, useState } from "react";
+import { Activity, BarChart3, Users, Wallet, Filter } from "lucide-react";
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  Legend,
 } from "recharts";
-
-interface Booking {
-  id: string;
-  fullName: string;
-  phone: string;
-  serviceId: string;
-  date: string;
-  timeSlot: "morning" | "afternoon";
-  notes?: string;
-  status: "pending" | "approved" | "cancelled";
-  createdAt: string;
-  adminComment?: string;
-}
-
-interface Service {
-  id: string;
-  title: string;
-  description: string;
-  iconName: string;
-  details: string[];
-  priceEst: string;
-}
+import type { Booking, DoctorProfile, Patient, Service, Transaction } from "../types/clinic";
+import { apiFetch } from "../lib/api";
+import { formatToman } from "../lib/finance";
+import { toPersianDigits } from "../lib/jalali";
+import StatCard from "./ui/StatCard";
+import EmptyState from "./ui/EmptyState";
 
 interface AnalyticsTabProps {
-  adminBookings: Booking[];
+  bookings: Booking[];
   services: Service[];
+  transactions: Transaction[];
+  patients: Patient[];
+  doctors?: DoctorProfile[];
 }
 
-export default function AnalyticsTab({ adminBookings, services }: AnalyticsTabProps) {
+interface BiMetrics {
+  revenueTotal: number;
+  expenseTotal: number;
+  netProfit: number;
+  totalInvoiced: number;
+  totalCollected: number;
+  unpaidBalance: number;
+  refundedTotal: number;
+  bookingsCount: number;
+  noShowRatePercent: number;
+  cancellationRatePercent: number;
+  revenueByService: Array<{ serviceId: string; title: string; bookings: number }>;
+  revenueByDentist: Array<{ doctorId: string; fullName: string; bookings: number; revenue: number }>;
+  paymentMethodBreakdown: Array<{ method: string; amount: number }>;
+  operationalSnapshot: {
+    waitingCount: number;
+    inTreatmentCount: number;
+    pendingApprovalPlans: number;
+    lowStockCount: number;
+    maintenanceDueCount: number;
+    overdueLabCasesCount: number;
+    unreadStaffNotifications: number;
+  };
+}
+
+const CHART_COLORS = ["#0f766e", "#0284c7", "#2563eb", "#7c3aed", "#db2777", "#d97706", "#059669"];
+
+export default function AnalyticsTab({
+  bookings,
+  services,
+  transactions,
+  patients,
+  doctors = [],
+}: AnalyticsTabProps) {
+  const [dentistId, setDentistId] = useState("");
+  const [serviceId, setServiceId] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [bi, setBi] = useState<BiMetrics | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (dentistId) params.set("dentistId", dentistId);
+    if (serviceId) params.set("serviceId", serviceId);
+    if (statusFilter) params.set("status", statusFilter);
+    if (paymentMethod) params.set("paymentMethod", paymentMethod);
+    if (fromDate) params.set("fromDate", fromDate);
+    if (toDate) params.set("toDate", toDate);
+
+    apiFetch<{ ok: boolean; metrics: BiMetrics }>(`/api/admin/bi?${params.toString()}`)
+      .then((res) => {
+        if (res.metrics) setBi(res.metrics);
+      })
+      .catch(() => {
+        // fallback gracefully if bi:read absent
+      });
+  }, [dentistId, serviceId, statusFilter, paymentMethod, fromDate, toDate]);
+
+  const serviceDistribution = bi
+    ? bi.revenueByService
+        .filter((s) => s.bookings > 0)
+        .map((s) => ({ name: s.title, value: s.bookings }))
+    : Object.entries(
+        bookings.reduce<Record<string, number>>((acc, b) => {
+          acc[b.serviceId] = (acc[b.serviceId] || 0) + 1;
+          return acc;
+        }, {})
+      ).map(([id, value]) => ({
+        name: services.find((s) => s.id === id)?.title || id,
+        value,
+      }));
+
+  const bookingStatusData = [
+    { name: "تایید شده", count: bookings.filter((b) => b.status === "approved").length, color: "#0f766e" },
+    { name: "در انتظار", count: bookings.filter((b) => b.status === "pending").length, color: "#d97706" },
+    { name: "لغو شده", count: bookings.filter((b) => b.status === "cancelled").length, color: "#e11d48" },
+  ];
+
+  const incomeTotal =
+    bi?.revenueTotal ??
+    transactions.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
+
   return (
-    <div className="space-y-6" id="analytics-tab-content">
-      <div className="bg-teal-50/30 border border-teal-100/50 p-5 rounded-2xl text-right">
-        <h3 className="text-base font-extrabold text-teal-800 flex items-center gap-2">
-          <Activity className="w-5 h-5 text-teal-600 animate-pulse" />
-          <span>داشبورد آنالیز و بررسی عملکرد دنت فلو</span>
+    <div className="space-y-6 text-right" id="analytics-tab">
+      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
+        <h3 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+          <Activity className="w-5 h-5 text-teal-700 dark:text-teal-400" />
+          <span>داشبورد هوش تجاری (BI) و تحلیل عملکرد کلینیک</span>
         </h3>
-        <p className="text-slate-600 text-xs sm:text-sm font-medium mt-1">
-          آمارها، توزیع نوبت‌ها، خدمات پرطرفدار و ارزش مادی کلینیک را به صورت گرافیکی و کاملاً محاسباتی مشاهده کنید. این اطلاعات زنده هستند و با ثبت هر نوبت جدید فورا بروزرسانی می‌شوند.
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          پایش زنده شاخص‌های مالی، عملیاتی، عملکرد پزشکان و نرخ لغو یا عدم حضور بر اساس داده‌های واقعی پایگاه داده
         </p>
       </div>
 
-      {/* Top Stats Overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" id="analytics-kpi-cards">
-        <div className="bg-white border border-teal-100 p-5 rounded-2xl text-right">
-          <span className="text-slate-400 font-extrabold text-[11px] block">ارزش نوبت‌های تایید شده دنت فلو</span>
-          <span className="text-2xl sm:text-3xl font-black text-teal-600 block mt-2 font-mono">
-            {(adminBookings.filter(b => b.status === "approved").reduce((sum, b) => {
-              const prices: {[key: string]: number} = { implant: 9500000, veneer: 2800000, orthodontics: 22000000, bleaching: 3500000, pediatric: 1200000, "root-canal": 2500000, surgery: 1800000 };
-              return sum + (prices[b.serviceId] || 1500000);
-            }, 0)).toLocaleString("fa-IR")} <span className="text-xs font-bold text-slate-500">تومان</span>
-          </span>
+      {/* Filters */}
+      <div className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs items-center">
+        <div className="flex items-center gap-1.5 font-extrabold text-slate-700 dark:text-slate-200">
+          <Filter className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+          <span>فیلتر گزارش:</span>
         </div>
-
-        <div className="bg-white border border-amber-100 p-5 rounded-2xl text-right">
-          <span className="text-slate-400 font-extrabold text-[11px] block">پتانسیل درآمدی نوبت‌های در انتظار بررسی</span>
-          <span className="text-2xl sm:text-3xl font-black text-amber-600 block mt-2 font-mono">
-            {(adminBookings.filter(b => b.status === "pending").reduce((sum, b) => {
-              const prices: {[key: string]: number} = { implant: 9500000, veneer: 2800000, orthodontics: 22000000, bleaching: 3500000, pediatric: 1200000, "root-canal": 2500000, surgery: 1800000 };
-              return sum + (prices[b.serviceId] || 1500000);
-            }, 0)).toLocaleString("fa-IR")} <span className="text-xs font-bold text-slate-500">تومان</span>
-          </span>
-        </div>
-
-        <div className="bg-white border border-teal-50 p-5 rounded-2xl text-right">
-          <span className="text-slate-400 font-extrabold text-[11px] block">محبوب‌ترین درمان ثبت شده</span>
-          <span className="text-xl sm:text-2xl font-black text-slate-800 block mt-2">
-            {(() => {
-              if (adminBookings.length === 0) return "ایمپلنت دندان";
-              const counts: {[key: string]: number} = {};
-              adminBookings.forEach(b => counts[b.serviceId] = (counts[b.serviceId] || 0) + 1);
-              const topId = Object.keys(counts).reduce((a, b) => counts[a] > counts[b] ? a : b, "implant");
-              return services.find(s => s.id === topId)?.title || "ایمپلنت دندان";
-            })()}
-          </span>
-        </div>
+        <select
+          value={dentistId}
+          onChange={(e) => setDentistId(e.target.value)}
+          className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
+        >
+          <option value="">همه پزشکان</option>
+          {doctors.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.fullName}
+            </option>
+          ))}
+        </select>
+        <select
+          value={serviceId}
+          onChange={(e) => setServiceId(e.target.value)}
+          className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
+        >
+          <option value="">همه خدمات</option>
+          {services.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.title}
+            </option>
+          ))}
+        </select>
+        <select
+          value={paymentMethod}
+          onChange={(e) => setPaymentMethod(e.target.value)}
+          className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
+        >
+          <option value="">همه روش‌های پرداخت</option>
+          <option value="pos">کارتخوان (POS)</option>
+          <option value="cash">نقد</option>
+          <option value="transfer">انتقال بانکی</option>
+        </select>
+        <input
+          type="text"
+          value={fromDate}
+          onChange={(e) => setFromDate(e.target.value)}
+          placeholder="از تاریخ (1405/01/01)"
+          className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
+        />
+        <input
+          type="text"
+          value={toDate}
+          onChange={(e) => setToDate(e.target.value)}
+          placeholder="تا تاریخ (1405/12/29)"
+          className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
+        />
       </div>
 
-      {/* Recharts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" id="charts-wrapper">
-        {/* Chart 1: Distribution by Service */}
-        <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl text-right space-y-4">
-          <h4 className="text-xs sm:text-sm font-black text-slate-800 border-b border-slate-200 pb-2">سهم خدمات و درمان‌های درخواستی مراجعین</h4>
-          <div className="h-[300px]" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={(() => {
-                    const list = adminBookings.length > 0 ? adminBookings : [
-                      { serviceId: "implant" }, { serviceId: "implant" },
-                      { serviceId: "veneer" }, { serviceId: "veneer" }, { serviceId: "veneer" },
-                      { serviceId: "orthodontics" }, { serviceId: "bleaching" }
-                    ];
-                    const counts: {[key: string]: number} = {};
-                    list.forEach(b => counts[b.serviceId] = (counts[b.serviceId] || 0) + 1);
-                    return Object.keys(counts).map(id => ({
-                      name: services.find(s => s.id === id)?.title || id,
-                      value: counts[id]
-                    }));
-                  })()}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={80}
-                  paddingAngle={5}
-                  dataKey="value"
-                >
-                  {[
-                    "#0D9488", "#06B6D4", "#3B82F6", "#8B5CF6", 
-                    "#EC4899", "#F59E0B", "#10B981"
-                  ].map((color, idx) => (
-                    <Cell key={`cell-${idx}`} fill={color} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(value: any) => `${value} درخواست`} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Chart 2: Bookings Status Breakdown */}
-        <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl text-right space-y-4">
-          <h4 className="text-xs sm:text-sm font-black text-slate-800 border-b border-slate-200 pb-2">وضعیت پذیرش و نهایی‌سازی نوبت‌ها</h4>
-          <div className="h-[300px]" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={[
-                  { name: "تایید نهایی شده", تعداد: adminBookings.filter(b => b.status === "approved").length || 4, رنگ: "#0D9488" },
-                  { name: "در انتظار تماس", تعداد: adminBookings.filter(b => b.status === "pending").length || 3, رنگ: "#D97706" },
-                  { name: "لغو شده", تعداد: adminBookings.filter(b => b.status === "cancelled").length || 1, رنگ: "#E11D48" }
-                ]}
-              >
-                <XAxis dataKey="name" stroke="#64748B" fontSize={10} tickLine={false} />
-                <YAxis stroke="#64748B" fontSize={10} tickLine={false} />
-                <Tooltip formatter={(value: any) => `${value} مورد`} />
-                <Bar dataKey="تعداد" radius={[8, 8, 0, 0]}>
-                  {[
-                    { color: "#0D9488" },
-                    { color: "#D97706" },
-                    { color: "#E11D48" }
-                  ].map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Chart 3: Potential income estimate */}
-        <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl text-right space-y-4 col-span-1 lg:col-span-2">
-          <h4 className="text-xs sm:text-sm font-black text-slate-800 border-b border-slate-200 pb-2">مقایسه ارزش مادی نوبت‌های تایید شده در مقابل معلق (میلیون تومان)</h4>
-          <div className="h-[250px]" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={[
-                  {
-                    name: "ارزش مادی نوبت‌ها",
-                    "تایید شده": (adminBookings.filter(b => b.status === "approved").reduce((sum, b) => {
-                      const prices: {[key: string]: number} = { implant: 9500000, veneer: 2800000, orthodontics: 22000000, bleaching: 3500000, pediatric: 1200000, "root-canal": 2500000, surgery: 1800000 };
-                      return sum + (prices[b.serviceId] || 1500000);
-                    }, 0)) / 1000000 || 28,
-                    "در انتظار تماس": (adminBookings.filter(b => b.status === "pending").reduce((sum, b) => {
-                      const prices: {[key: string]: number} = { implant: 9500000, veneer: 2800000, orthodontics: 22000000, bleaching: 3500000, pediatric: 1200000, "root-canal": 2500000, surgery: 1800000 };
-                      return sum + (prices[b.serviceId] || 1500000);
-                    }, 0)) / 1000000 || 16
-                  }
-                ]}
-              >
-                <XAxis dataKey="name" stroke="#64748B" fontSize={10} tickLine={false} />
-                <YAxis stroke="#64748B" fontSize={10} tickLine={false} />
-                <Tooltip formatter={(value: any) => `${value} میلیون تومان`} />
-                <Legend />
-                <Area type="monotone" dataKey="تایید شده" stroke="#0D9488" fill="#CCFBF1" />
-                <Area type="monotone" dataKey="در انتظار تماس" stroke="#D97706" fill="#FEF3C7" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+      {/* Primary KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="کل درآمدهای وصول‌شده"
+          value={formatToman(incomeTotal)}
+          unit="تومان"
+          tone="teal"
+          icon={<Wallet className="w-5 h-5" />}
+        />
+        <StatCard
+          label="مطالبات معوق (مانده فاکتور)"
+          value={formatToman(bi?.unpaidBalance ?? 0)}
+          unit="تومان"
+          tone="amber"
+          icon={<BarChart3 className="w-5 h-5" />}
+        />
+        <StatCard
+          label="نرخ لغو / عدم حضور"
+          value={toPersianDigits(`${bi?.cancellationRatePercent ?? 0}% / ${bi?.noShowRatePercent ?? 0}%`)}
+          unit="از نوبت‌ها"
+          icon={<Activity className="w-5 h-5" />}
+        />
+        <StatCard
+          label="تعداد کل پرونده بیماران"
+          value={toPersianDigits(patients.length)}
+          unit="پرونده"
+          icon={<Users className="w-5 h-5" />}
+        />
       </div>
+
+      {/* Operational Snapshot Cards */}
+      {bi?.operationalSnapshot && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+          <div className="p-3.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900">
+            <span className="text-slate-500 block">بیماران در سالن انتظار</span>
+            <strong className="text-base font-black text-teal-800 dark:text-teal-300">
+              {toPersianDigits(bi.operationalSnapshot.waitingCount)}
+            </strong>
+          </div>
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <span className="text-slate-500 block">در اتاق درمان</span>
+            <strong className="text-base font-black">{toPersianDigits(bi.operationalSnapshot.inTreatmentCount)}</strong>
+          </div>
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <span className="text-slate-500 block">طرح درمان منتظر تایید</span>
+            <strong className="text-base font-black">{toPersianDigits(bi.operationalSnapshot.pendingApprovalPlans)}</strong>
+          </div>
+          <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900">
+            <span className="text-amber-700 dark:text-amber-300 block">کالای رو به اتمام انبار</span>
+            <strong className="text-base font-black">{toPersianDigits(bi.operationalSnapshot.lowStockCount)}</strong>
+          </div>
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <span className="text-slate-500 block">تجهیز نیازمند سرویس</span>
+            <strong className="text-base font-black">{toPersianDigits(bi.operationalSnapshot.maintenanceDueCount)}</strong>
+          </div>
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <span className="text-slate-500 block">سفارش لابراتوار باز</span>
+            <strong className="text-base font-black">{toPersianDigits(bi.operationalSnapshot.overdueLabCasesCount)}</strong>
+          </div>
+        </div>
+      )}
+
+      {bookings.length === 0 ? (
+        <EmptyState
+          icon={<BarChart3 className="w-6 h-6" />}
+          title="هنوز نوبتی ثبت نشده است"
+          description="پس از ثبت اولین نوبت، نمودارهای توزیع خدمات و وضعیت پذیرش به صورت خودکار ترسیم می‌شوند."
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              توزیع نوبت‌ها بر اساس نوع خدمت
+            </h4>
+            <div className="h-[280px]" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={serviceDistribution}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={55}
+                    outerRadius={85}
+                    paddingAngle={4}
+                    dataKey="value"
+                  >
+                    {serviceDistribution.map((_, idx) => (
+                      <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(val: unknown) => `${val} نوبت`} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              وضعیت پذیرش نوبت‌ها
+            </h4>
+            <div className="h-[280px]" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={bookingStatusData}>
+                  <XAxis dataKey="name" stroke="#64748b" fontSize={12} />
+                  <YAxis allowDecimals={false} stroke="#64748b" fontSize={12} />
+                  <Tooltip formatter={(val: unknown) => `${val} مورد`} />
+                  <Bar dataKey="count" radius={[8, 8, 0, 0]}>
+                    {bookingStatusData.map((entry, idx) => (
+                      <Cell key={idx} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bi && bi.revenueByDentist.length > 0 && (
+        <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3 text-xs">
+          <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">عملکرد پزشکان (تعداد نوبت و درآمد وصول‌شده)</h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {bi.revenueByDentist.map((doc) => (
+              <div key={doc.doctorId} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+                <div>
+                  <p className="font-extrabold">{doc.fullName}</p>
+                  <span className="text-slate-500">{toPersianDigits(doc.bookings)} نوبت</span>
+                </div>
+                <span className="font-black text-teal-700 dark:text-teal-400 tabular-nums">
+                  {formatToman(doc.revenue)} تومان
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

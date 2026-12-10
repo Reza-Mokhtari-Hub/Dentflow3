@@ -106,27 +106,55 @@ export function gregorianToJalali(gy: number, gm: number, gd: number): JalaliDat
  * Convert Jalali date to Gregorian date
  */
 export function jalaliToGregorian(jy: number, jm: number, jd: number): GregorianDate {
-  const jalaliEpoch = 1948320.5;
-  const jyCalculated = jy - 979;
-  let jdn = jalaliEpoch + (jyCalculated * 365) + Math.floor(jyCalculated / 33) * 8 + Math.floor(((jyCalculated % 33) + 3) / 4);
+  const jy1 = jy - 979;
+  const jm1 = jm - 1;
+  const jd1 = jd - 1;
 
-  for (let i = 1; i < jm; ++i) {
-    jdn += (i <= 6) ? 31 : 30;
+  let jDayNo =
+    365 * jy1 +
+    Math.floor(jy1 / 33) * 8 +
+    Math.floor(((jy1 % 33) + 3) / 4);
+  for (let i = 0; i < jm1; ++i) {
+    jDayNo += i < 6 ? 31 : 30;
   }
-  jdn += jd - 1;
+  jDayNo += jd1;
 
-  let l = jdn + 68569;
-  const n = Math.floor((4 * l) / 146097);
-  l = l - Math.floor((146097 * n + 3) / 4);
-  const i = Math.floor((4000 * (l + 1)) / 1461001);
-  l = l - Math.floor((1461 * i) / 4) + 31;
-  const j = Math.floor((80 * l) / 2447);
-  const gd = l - Math.floor((2447 * j) / 80);
-  l = Math.floor(j / 11);
-  const gm = j + 2 - (12 * l);
-  const gy = 100 * (n - 49) + i + l;
+  let gDayNo = jDayNo + 79;
 
-  return { gy, gm, gd };
+  let gy = 1600 + 400 * Math.floor(gDayNo / 146097);
+  gDayNo %= 146097;
+
+  let leap = true;
+  if (gDayNo >= 36525) {
+    gDayNo--;
+    gy += 100 * Math.floor(gDayNo / 36524);
+    gDayNo %= 36524;
+
+    if (gDayNo >= 365) {
+      gDayNo++;
+    } else {
+      leap = false;
+    }
+  }
+
+  gy += 4 * Math.floor(gDayNo / 1461);
+  gDayNo %= 1461;
+
+  if (gDayNo >= 366) {
+    leap = false;
+    gDayNo--;
+    gy += Math.floor(gDayNo / 365);
+    gDayNo %= 365;
+  }
+
+  const gDaysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let gm = 0;
+  while (gm < 11 && gDayNo >= gDaysInMonth[gm]) {
+    gDayNo -= gDaysInMonth[gm];
+    gm++;
+  }
+
+  return { gy, gm: gm + 1, gd: gDayNo + 1 };
 }
 
 /**
@@ -187,7 +215,8 @@ export function getJalaliFirstDayOfWeekday(jy: number, jm: number): number {
 /**
  * Formats standard digits in a string to Persian digits
  */
-export function toPersianDigits(num: number | string): string {
+export function toPersianDigits(num?: number | string | null): string {
+  if (num === undefined || num === null) return "";
   const id = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
   return num.toString().replace(/[0-9]/g, (w) => id[+w]);
 }
