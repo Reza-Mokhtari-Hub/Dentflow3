@@ -1,496 +1,151 @@
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap');
 @import "tailwindcss";
 @import "react-quill-new/dist/quill.snow.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --font-sans: "Vazirmatn", "Inter", ui-sans-serif, system-ui, sans-serif;
-  
-  /* Primary color palette: mint/turquoise (clean & healthy) and soft coral/peach */
-  --color-brand-mint-50: #f0fdfa;
-  --color-brand-mint-100: #ccfbf1;
-  --color-brand-mint-200: #99f6e4;
-  --color-brand-mint-500: #14b8a6;
-  --color-brand-mint-600: #0d9488;
-  --color-brand-mint-700: #0f766e;
-  
-  --color-brand-coral-50: #fff5f5;
-  --color-brand-coral-100: #ffe3e3;
-  --color-brand-coral-200: #ffd0d0;
-  --color-brand-coral-500: #f43f5e;
-  --color-brand-coral-600: #e11d48;
+  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Quill RTL & Persian styling */
+@layer base {
+  html {
+    font-family: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Editorial rich HTML content styling for articles, services, and legal pages */
+.editorial-prose {
+  line-height: 1.95;
+  color: #334155;
+}
+
+.dark .editorial-prose {
+  color: #cbd5e1;
+}
+
+.editorial-prose h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+}
+
+.dark .editorial-prose h2 {
+  color: #f8fafc;
+}
+
+.editorial-prose h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #0f172a;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.dark .editorial-prose h3 {
+  color: #f1f5f9;
+}
+
+.editorial-prose p {
+  margin-bottom: 1.15rem;
+}
+
+.editorial-prose ul,
+.editorial-prose ol {
+  margin-bottom: 1.25rem;
+  padding-right: 1.5rem;
+}
+
+.editorial-prose ul {
+  list-style-type: disc;
+}
+
+.editorial-prose ol {
+  list-style-type: decimal;
+}
+
+.editorial-prose li {
+  margin-bottom: 0.45rem;
+}
+
+.editorial-prose a {
+  color: #0d9488;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.dark .editorial-prose a {
+  color: #2dd4bf;
+}
+
+/* Quill RTL editor support */
 .ql-editor {
   direction: rtl;
   text-align: right;
   font-family: "Vazirmatn", sans-serif;
-  min-height: 200px;
+  min-height: 220px;
   font-size: 1rem;
-  line-height: 1.8;
+  line-height: 1.85;
 }
 
 .ql-toolbar.ql-snow {
   direction: rtl;
   text-align: right;
-  border-top-left-radius: 16px;
-  border-top-right-radius: 16px;
+  border-top-left-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
   background: #f8fafc;
   border-color: #e2e8f0;
 }
 
 .ql-container.ql-snow {
-  border-bottom-left-radius: 16px;
-  border-bottom-right-radius: 16px;
+  border-bottom-left-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
   border-color: #e2e8f0;
 }
 
 .dark .ql-toolbar.ql-snow {
-  background: #1f2937;
-  border-color: #374151;
+  background: #1e293b;
+  border-color: #334155;
 }
 
 .dark .ql-container.ql-snow {
-  background: #111827;
-  border-color: #374151;
-  color: #f8fafc;
-}
-
-.dark .ql-editor.ql-blank::before {
-  color: #9ca3af;
-}
-
-.dark .ql-snow .ql-stroke {
-  stroke: #e2e8f0;
-}
-
-.dark .ql-snow .ql-fill {
-  fill: #e2e8f0;
-}
-
-.dark .ql-snow .ql-picker {
-  color: #e2e8f0;
-}
-
-/* Premium Quill Editor Wrapper Integration */
-.premium-quill-wrapper {
-  border-radius: 1rem !important;
-  box-shadow: 0 10px 30px -10px rgba(148, 163, 184, 0.15), 0 1px 3px rgba(148, 163, 184, 0.05);
-  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  overflow: hidden;
-}
-
-.premium-quill-wrapper:hover {
-  box-shadow: 0 20px 40px -15px rgba(148, 163, 184, 0.25), 0 1px 5px rgba(148, 163, 184, 0.08);
-}
-
-.dark .premium-quill-wrapper {
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-.dark .premium-quill-wrapper:hover {
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7), 0 1px 5px rgba(0, 0, 0, 0.3);
-}
-
-.premium-quill-wrapper .ql-toolbar.ql-snow {
-  border: none !important;
-  border-bottom: 1px solid #f1f5f9 !important;
-  background-color: #f8fafc !important;
-  padding: 14px 20px !important;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.dark .premium-quill-wrapper .ql-toolbar.ql-snow {
-  border-bottom: 1px solid #334155 !important;
-  background-color: #1e293b !important;
-}
-
-.premium-quill-wrapper .ql-container.ql-snow {
-  border: none !important;
-  flex: 1 1 0% !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
-}
-
-.premium-quill-wrapper .quill {
-  display: flex !important;
-  flex-direction: column !important;
-  flex: 1 1 0% !important;
-  height: 100% !important;
-  overflow: hidden !important;
-}
-
-.premium-quill-wrapper .ql-editor {
-  flex: 1 1 0% !important;
-  overflow-y: auto !important;
-  min-height: unset !important;
-  padding: 24px 28px !important;
-  background-color: #ffffff;
-  color: #1e293b;
-  font-size: 1.05rem;
-  line-height: 1.85;
-}
-
-.dark .premium-quill-wrapper .ql-editor {
-  background-color: #0f172a;
+  background: #0f172a;
+  border-color: #334155;
   color: #f1f5f9;
 }
 
-/* Premium Contrast & Visual Enhancements for Toolbar Buttons */
-.premium-quill-wrapper .ql-snow .ql-toolbar button {
-  width: 28px;
-  height: 28px;
-  padding: 4px;
-  border-radius: 6px;
-  transition: all 0.2s ease;
-  color: #475569;
+.dark .ql-snow .ql-stroke {
+  stroke: #cbd5e1;
 }
 
-.premium-quill-wrapper .ql-snow .ql-toolbar button svg stroke {
-  stroke: #475569 !important;
-  transition: stroke 0.2s ease;
+.dark .ql-snow .ql-fill {
+  fill: #cbd5e1;
 }
 
-.premium-quill-wrapper .ql-snow .ql-toolbar button svg .ql-stroke {
-  stroke: #475569 !important;
-  transition: stroke 0.2s ease;
+.dark .ql-snow .ql-picker {
+  color: #cbd5e1;
 }
-
-.premium-quill-wrapper .ql-snow .ql-toolbar button svg .ql-fill {
-  fill: #475569 !important;
-  transition: fill 0.2s ease;
-}
-
-/* Hover and Active states - Mint/Teal matching DentFlow */
-.premium-quill-wrapper .ql-snow .ql-toolbar button:hover {
-  background-color: #f0fdfa !important;
-  color: #0d9488 !important;
-}
-
-.premium-quill-wrapper .ql-snow .ql-toolbar button:hover svg stroke,
-.premium-quill-wrapper .ql-snow .ql-toolbar button:hover svg .ql-stroke {
-  stroke: #0d9488 !important;
-}
-
-.premium-quill-wrapper .ql-snow .ql-toolbar button:hover svg .ql-fill {
-  fill: #0d9488 !important;
-}
-
-/* Active buttons styling */
-.premium-quill-wrapper .ql-snow .ql-toolbar button.ql-active {
-  background-color: #ccfbf1 !important;
-  color: #0f766e !important;
-}
-
-.premium-quill-wrapper .ql-snow .ql-toolbar button.ql-active svg stroke,
-.premium-quill-wrapper .ql-snow .ql-toolbar button.ql-active svg .ql-stroke {
-  stroke: #0f766e !important;
-}
-
-.premium-quill-wrapper .ql-snow .ql-toolbar button.ql-active svg .ql-fill {
-  fill: #0f766e !important;
-}
-
-/* Dark mode contrasts for Toolbar Buttons */
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button {
-  color: #94a3b8;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button svg stroke,
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button svg .ql-stroke {
-  stroke: #cbd5e1 !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button svg .ql-fill {
-  fill: #cbd5e1 !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button:hover {
-  background-color: rgba(20, 184, 166, 0.15) !important;
-  color: #2dd4bf !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button:hover svg stroke,
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button:hover svg .ql-stroke {
-  stroke: #2dd4bf !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button:hover svg .ql-fill {
-  fill: #2dd4bf !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button.ql-active {
-  background-color: rgba(20, 184, 166, 0.25) !important;
-  color: #2dd4bf !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button.ql-active svg stroke,
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button.ql-active svg .ql-stroke {
-  stroke: #2dd4bf !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-toolbar button.ql-active svg .ql-fill {
-  fill: #2dd4bf !important;
-}
-
-/* Dropdown pickers styling (font, size, color) */
-.premium-quill-wrapper .ql-snow .ql-picker {
-  color: #475569 !important;
-  font-weight: 500;
-  border-radius: 6px;
-  transition: all 0.2s ease;
-}
-
-.premium-quill-wrapper .ql-snow .ql-picker .ql-picker-label {
-  border-radius: 6px;
-  padding-left: 8px !important;
-  padding-right: 12px !important;
-  border: 1px solid #e2e8f0 !important;
-}
-
-.premium-quill-wrapper .ql-snow .ql-picker .ql-picker-label:hover {
-  background-color: #f8fafc;
-  border-color: #cbd5e1 !important;
-  color: #0d9488 !important;
-}
-
-.premium-quill-wrapper .ql-snow .ql-picker .ql-stroke {
-  stroke: #475569 !important;
-}
-
-.premium-quill-wrapper .ql-snow .ql-picker:hover .ql-stroke {
-  stroke: #0d9488 !important;
-}
-
-/* Dark mode pickers */
-.dark .premium-quill-wrapper .ql-snow .ql-picker {
-  color: #cbd5e1 !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-picker .ql-picker-label {
-  border: 1px solid #334155 !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-picker .ql-picker-label:hover {
-  background-color: #1e293b;
-  border-color: #475569 !important;
-  color: #2dd4bf !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-picker .ql-stroke {
-  stroke: #cbd5e1 !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-picker:hover .ql-stroke {
-  stroke: #2dd4bf !important;
-}
-
-/* Dropdown items popover styling */
-.premium-quill-wrapper .ql-snow .ql-picker-options {
-  border-radius: 10px !important;
-  border: 1px solid #e2e8f0 !important;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
-  padding: 6px !important;
-  background-color: #ffffff !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-picker-options {
-  border: 1px solid #334155 !important;
-  background-color: #1e293b !important;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3) !important;
-}
-
-.premium-quill-wrapper .ql-snow .ql-picker-options .ql-picker-item {
-  border-radius: 6px;
-  padding: 4px 8px !important;
-  transition: all 0.15s ease;
-}
-
-.premium-quill-wrapper .ql-snow .ql-picker-options .ql-picker-item:hover {
-  background-color: #f0fdfa !important;
-  color: #0d9488 !important;
-}
-
-.dark .premium-quill-wrapper .ql-snow .ql-picker-options .ql-picker-item:hover {
-  background-color: rgba(20, 184, 166, 0.15) !important;
-  color: #2dd4bf !important;
-}
-
-/* Custom scrollbar to match the premium theme */
-::-webkit-scrollbar {
-  width: 8px;
-}
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
-/* Custom styles for animations or subtle highlights */
-.glassmorphism {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.glassmorphism-dark {
-  background: rgba(15, 23, 42, 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* ==========================================
-   HIGH-CONTRAST DARK THEME (CASCADE DECORATORS)
-   ========================================== */
-
-/* Target either the body.dark, documentElement.dark, or #main-container.dark */
-.dark,
-#main-container.dark {
-  background-color: #030712 !important; /* Pure Slate 950 */
-  color: #f8fafc !important; /* Slate 50 */
-}
-
-/* Outer document background */
-html.dark {
-  background-color: #030712 !important;
-}
-
-/* Cards, boxes, and sections */
-#main-container.dark .bg-white,
-#main-container.dark .bg-white\/80,
-#main-container.dark .bg-white\/90,
-#main-container.dark .bg-white\/95,
-#main-container.dark .bg-white\/45,
-#main-container.dark .bg-white\/75,
-#main-container.dark .bg-slate-50,
-#main-container.dark .bg-slate-100 {
-  background-color: #111827 !important; /* Cool Gray 900 for high-contrast cards */
-  color: #f9fafb !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-}
-
-#main-container.dark .glassmorphism {
-  background: rgba(17, 24, 39, 0.9) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2) !important;
-}
-
-/* Text overrides for maximum readability (High-Contrast) */
-#main-container.dark .text-slate-900,
-#main-container.dark .text-slate-800,
-#main-container.dark .text-slate-700,
-#main-container.dark .text-gray-900,
-#main-container.dark .text-gray-800,
-#main-container.dark .text-gray-700 {
-  color: #ffffff !important;
-}
-
-#main-container.dark .text-slate-600,
-#main-container.dark .text-slate-500,
-#main-container.dark .text-gray-600,
-#main-container.dark .text-gray-500 {
-  color: #cbd5e1 !important; /* Slate 300 */
-}
-
-#main-container.dark .text-teal-950,
-#main-container.dark .text-teal-900,
-#main-container.dark .text-teal-800,
-#main-container.dark .text-teal-700 {
-  color: #2dd4bf !important; /* Teal 400 for dark mode highlights */
-}
-
-/* Interactive elements & menus */
-#main-container.dark nav a,
-#main-container.dark header a {
-  color: #cbd5e1 !important;
-}
-
-#main-container.dark nav a:hover,
-#main-container.dark header a:hover {
-  color: #2dd4bf !important;
-}
-
-#main-container.dark nav a.text-teal-600,
-#main-container.dark header a.text-teal-600 {
-  color: #2dd4bf !important;
-}
-
-/* Borders */
-#main-container.dark .border,
-#main-container.dark .border-slate-100,
-#main-container.dark .border-slate-150,
-#main-container.dark .border-slate-200,
-#main-container.dark .border-slate-300,
-#main-container.dark .border-white\/20,
-#main-container.dark .border-white\/50,
-#main-container.dark .border-white\/60 {
-  border-color: rgba(255, 255, 255, 0.22) !important;
-}
-
-/* Badges and tags */
-#main-container.dark .bg-teal-50,
-#main-container.dark .bg-teal-100\/50,
-#main-container.dark .bg-teal-50\/80 {
-  background-color: rgba(20, 184, 166, 0.15) !important;
-  color: #2dd4bf !important;
-  border-color: rgba(20, 184, 166, 0.3) !important;
-}
-
-#main-container.dark .bg-rose-50,
-#main-container.dark .bg-rose-100\/50 {
-  background-color: rgba(244, 63, 94, 0.15) !important;
-  color: #fda4af !important;
-  border-color: rgba(244, 63, 94, 0.3) !important;
-}
-
-/* Form fields, inputs, and controls */
-#main-container.dark input,
-#main-container.dark select,
-#main-container.dark textarea {
-  background-color: #1f2937 !important; /* Gray 800 */
-  color: #ffffff !important;
-  border-color: #4b5563 !important; /* Gray 600 */
-}
-
-#main-container.dark input::placeholder,
-#main-container.dark textarea::placeholder {
-  color: #9ca3af !important;
-}
-
-/* Buttons with white backgrounds */
-#main-container.dark button.bg-white,
-#main-container.dark a.bg-white {
-  background-color: #1f2937 !important;
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
-}
-
-/* Table elements in admin dashboard or lists */
-#main-container.dark th {
-  background-color: #1f2937 !important;
-  color: #ffffff !important;
-}
-
-#main-container.dark tr:hover {
-  background-color: #1f2937 !important;
-}
-
-/* Scrollbar tracks for dark mode */
-#main-container.dark ::-webkit-scrollbar-track {
-  background: #111827 !important;
-}
-
-#main-container.dark ::-webkit-scrollbar-thumb {
-  background: #374151 !important;
-}
-

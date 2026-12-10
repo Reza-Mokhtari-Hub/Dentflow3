@@ -191,3 +191,28 @@ export function toPersianDigits(num: number | string): string {
   const id = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
   return num.toString().replace(/[0-9]/g, (w) => id[+w]);
 }
+
+export function formatIsoDateToJalali(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
+  if (match) {
+    const gy = Number(match[1]);
+    const gm = Number(match[2]);
+    const gd = Number(match[3]);
+    const j = gregorianToJalali(gy, gm, gd);
+    return toPersianDigits(formatJalaliToString(j));
+  }
+  const dt = new Date(isoDate);
+  if (Number.isNaN(dt.getTime())) return toPersianDigits(isoDate);
+  return toPersianDigits(formatDateToJalaliString(dt));
+}
+
+export function formatIsoDateTimeToJalali(isoString: string): string {
+  const dt = new Date(isoString);
+  if (Number.isNaN(dt.getTime())) return toPersianDigits(isoString);
+  const datePart = formatDateToJalaliString(dt);
+  const timePart = dt.toLocaleTimeString("fa-IR", {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+  return `${toPersianDigits(datePart)} — ${toPersianDigits(timePart)}`;
+}
