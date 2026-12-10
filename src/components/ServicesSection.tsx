@@ -1,315 +1,177 @@
 import React, { useState } from "react";
-import { CheckCircle2, ArrowLeft, Calendar, Search, Clock, Stethoscope } from "lucide-react";
-import type { DoctorProfile, Service } from "../types/clinic";
-import { ServiceIcon } from "./ServiceIcon";
-import ImageWithFallback from "./ui/ImageWithFallback";
-import Modal from "./ui/Modal";
-
-const DEFAULT_SERVICE_IMAGES: Record<string, string> = {
-  implant: "/images/service-cosmetic-implant.jpg",
-  veneer: "/images/laminate-after.jpg",
-  orthodontics: "/images/service-orthodontics-care.jpg",
-  bleaching: "/images/preventive-bleaching-illustration.svg",
-  pediatric: "/images/pediatric-care-illustration.svg",
-  "root-canal": "/images/root-canal-illustration.svg",
-  surgery: "/images/oral-surgery-illustration.svg",
-};
+import { ArrowLeft, Check, X } from "lucide-react";
+import { Service } from "../data";
+import { renderServiceIcon } from "./ServiceIcon";
+import { AnimatePresence, motion } from "motion/react";
 
 interface ServicesSectionProps {
   services: Service[];
-  doctors?: DoctorProfile[];
-  setSelectedService: (serviceId: string) => void;
-  setSelectedDoctorId?: (doctorId: string) => void;
-  scrollToSection: (id: string) => void;
+  onSelectServiceAndBook: (service: Service) => void;
 }
 
-export default function ServicesSection({
-  services,
-  doctors = [],
-  setSelectedService,
-  setSelectedDoctorId,
-  scrollToSection,
-}: ServicesSectionProps) {
-  const [activeService, setActiveService] = useState<Service | null>(null);
-  const [query, setQuery] = useState("");
-
-  const filtered = services.filter((s) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      s.title.toLowerCase().includes(q) ||
-      s.description.toLowerCase().includes(q) ||
-      s.details.some((d) => d.toLowerCase().includes(q))
-    );
-  });
-
-  const handleBookService = (serviceId: string, doctorId?: string) => {
-    setSelectedService(serviceId);
-    if (doctorId && setSelectedDoctorId) {
-      setSelectedDoctorId(doctorId);
-    }
-    setActiveService(null);
-    scrollToSection("booking");
-  };
-
-  const getAssignedDoctors = (service: Service) =>
-    doctors.filter(
-      (d) => d.active && (d.serviceIds.includes(service.id) || service.doctorIds?.includes(d.id))
-    );
+export default function ServicesSection({ services, onSelectServiceAndBook }: ServicesSectionProps) {
+  const [activeServiceModal, setActiveServiceModal] = useState<Service | null>(null);
 
   return (
-    <section
-      id="services"
-      className="py-16 sm:py-24 border-b border-slate-200/70 dark:border-slate-800/80"
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 text-right">
-          <div className="space-y-2 max-w-2xl">
-            <span className="text-xs font-extrabold text-teal-700 dark:text-teal-400">
-              خدمات تخصصی کلینیک
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              طرح درمان‌های تخصصی و تعرفه‌های شفاف دنت فلو
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              تمام درمان‌ها با اسکن سه‌بعدی دیجیتال، تجهیزات روتاری و متریال دارای تاییدیه بین‌المللی
-              انجام می‌شوند.
-            </p>
-          </div>
-
-          <div className="relative w-full md:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="جستجو در خدمات..."
-              aria-label="جستجو در خدمات دندانپزشکی"
-              className="w-full pr-10 pl-4 py-2.5 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-teal-600"
-            />
-          </div>
+    <section id="services" className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+      {/* Header Block as elegant center header */}
+      <div className="text-center max-w-3xl mx-auto space-y-4 mb-16" id="services-header">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-600 text-xs font-bold border border-teal-100" id="services-badge">
+          <span>چه خدماتی ارائه می‌دهیم؟</span>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((srv) => {
-            const isFeatured = srv.id === "implant" || srv.id === "veneer";
-            const imgSrc =
-              srv.imageUrl || DEFAULT_SERVICE_IMAGES[srv.id] || "/images/service-cosmetic-implant.jpg";
-            return (
-              <article
-                key={srv.id}
-                className={`rounded-2xl border overflow-hidden text-right flex flex-col justify-between transition-colors ${
-                  isFeatured
-                    ? "bg-white dark:bg-[#121c20] border-teal-300 dark:border-teal-800 shadow-sm"
-                    : "bg-white dark:bg-[#121c20] border-slate-200 dark:border-slate-800"
-                }`}
-              >
-                <div>
-                  <div className="relative aspect-[16/9] bg-slate-100 dark:bg-slate-900 overflow-hidden">
-                    <ImageWithFallback
-                      src={imgSrc}
-                      fallbackSrc="/images/service-cosmetic-implant.jpg"
-                      alt={srv.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute top-3 right-3 w-10 h-10 rounded-xl bg-white/95 dark:bg-[#121c20]/95 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-teal-700 dark:text-teal-400 shadow-sm">
-                      <ServiceIcon iconName={srv.iconName} className="w-5 h-5" />
-                    </div>
-                    {isFeatured && (
-                      <span className="absolute top-3 left-3 text-[11px] font-bold text-teal-800 dark:text-teal-200 bg-white/95 dark:bg-teal-950/90 border border-teal-200 dark:border-teal-800 px-2.5 py-0.5 rounded-md">
-                        خدمت پرتقاضا
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="p-6 space-y-4">
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                          {srv.title}
-                        </h3>
-                        {srv.durationMinutes && (
-                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-teal-600" />
-                            {srv.durationMinutes} دقیقه
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mt-2">
-                        {srv.description}
-                      </p>
-                    </div>
-
-                    <ul className="space-y-2 pt-1">
-                      {srv.details.slice(0, 3).map((detail, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-start gap-2 text-xs font-medium text-slate-700 dark:text-slate-300"
-                        >
-                          <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
-                          <span>{detail}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[11px] font-bold text-slate-400 block">تعرفه پایه</span>
-                    <span className="text-xs sm:text-sm font-extrabold text-teal-700 dark:text-teal-400 tabular-nums">
-                      {srv.priceEst}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setActiveService(srv)}
-                      className="px-3 py-2 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                    >
-                      جزئیات
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBookService(srv.id)}
-                      className="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold flex items-center gap-1 transition-colors"
-                    >
-                      <span>رزرو</span>
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight" id="services-title">خدمات تخصصی و فوق‌مدرن کلینیک دنت فلو</h2>
+        <p className="text-slate-500 text-sm sm:text-base leading-relaxed font-semibold" id="services-desc">
+          ما دایره کاملی از نیازهای بهداشتی، درمانی و زیبایی دهان و دندان شما را به کمک فناوری روز دنیا و متریال تضمین‌شده بین‌المللی پوشش می‌دهیم. برای مشاهده جزئیات روی هر خدمت کلیک کنید.
+        </p>
       </div>
 
-      <Modal
-        open={Boolean(activeService)}
-        onClose={() => setActiveService(null)}
-        title={activeService?.title}
-        subtitle={activeService?.priceEst}
-        maxWidthClass="max-w-2xl"
-      >
-        {activeService && (
-          <div className="space-y-5 text-right">
-            <div className="aspect-[16/9] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-900">
-              <ImageWithFallback
-                src={
-                  activeService.imageUrl ||
-                  DEFAULT_SERVICE_IMAGES[activeService.id] ||
-                  "/images/service-cosmetic-implant.jpg"
-                }
-                fallbackSrc="/images/service-cosmetic-implant.jpg"
-                alt={activeService.title}
-                className="w-full h-full object-cover"
-              />
-            </div>
+      {/* Bento Grid Services arrangement */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="services-grid">
+        {services.map((service) => {
+          // Apply unique bento layouts - e.g. first and primary aesthetic services get glowing subtle card gradients
+          const isHighlight = service.id === "implant" || service.id === "laminate";
+          return (
+            <div 
+              key={service.id}
+              id={`service-card-${service.id}`}
+              className={`group relative rounded-[28px] p-8 border hover:scale-[1.02] transition-all duration-300 cursor-pointer flex flex-col justify-between ${
+                isHighlight 
+                  ? "bg-gradient-to-br from-white to-teal-50/30 border-teal-200/50 shadow-xl shadow-teal-900/5 hover:shadow-2xl hover:shadow-teal-900/10" 
+                  : "bg-white/80 backdrop-blur-md border-white/60 shadow-lg shadow-teal-950/5 hover:shadow-xl hover:shadow-teal-900/5"
+              }`}
+              onClick={() => setActiveServiceModal(service)}
+            >
+              <div id={`service-body-${service.id}`}>
+                {/* Decorative Icon Wrapper */}
+                <div className="w-12 h-12 rounded-2xl bg-teal-50 group-hover:bg-teal-500 group-hover:text-white flex items-center justify-center text-teal-600 mb-6 shadow-sm border border-teal-100/30 transition-colors duration-300" id={`service-card-icon-${service.id}`}>
+                  {renderServiceIcon(service.iconName, "w-6 h-6 group-hover:text-white transition-colors")}
+                </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-slate-600 dark:text-slate-300">
-              <span className="px-3 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300">
-                مدت تقریبی جلسه: {activeService.durationMinutes || 45} دقیقه
-              </span>
-              <span className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-900">
-                {activeService.priceEst}
-              </span>
-            </div>
+                <div className="flex items-center gap-2 mb-3">
+                  <h3 className="text-lg font-extrabold text-slate-900 group-hover:text-teal-600 transition-colors" id={`service-card-title-${service.id}`}>
+                    {service.title}
+                  </h3>
+                  {isHighlight && (
+                    <span className="text-[9px] bg-rose-50 text-rose-500 font-bold px-1.5 py-0.5 rounded-md border border-rose-100">ویژه</span>
+                  )}
+                </div>
 
-            <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-              {activeService.description}
-            </p>
-
-            <div className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5">
-              <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                جزئیات و استانداردهای درمانی این بخش:
-              </h4>
-              <ul className="space-y-2">
-                {activeService.details.map((d, i) => (
-                  <li key={i} className="flex items-start gap-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-                    <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
-                    <span>{d}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {(activeService.preparationNotes || activeService.recoveryNotes) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {activeService.preparationNotes && (
-                  <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900 space-y-1">
-                    <h5 className="font-extrabold text-amber-900 dark:text-amber-300">آمادگی پیش از درمان</h5>
-                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                      {activeService.preparationNotes}
-                    </p>
-                  </div>
-                )}
-                {activeService.recoveryNotes && (
-                  <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 space-y-1">
-                    <h5 className="font-extrabold text-emerald-900 dark:text-emerald-300">مراقبت پس از درمان</h5>
-                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                      {activeService.recoveryNotes}
-                    </p>
-                  </div>
-                )}
+                <p className="text-slate-500 text-sm leading-relaxed line-clamp-3 mb-6 font-medium" id={`service-card-desc-${service.id}`}>
+                  {service.description}
+                </p>
               </div>
-            )}
 
-            {getAssignedDoctors(activeService).length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                  <Stethoscope className="w-4 h-4 text-teal-700" />
-                  <span>پزشکان ارائه‌دهنده این خدمت:</span>
-                </h4>
-                <div className="flex flex-wrap gap-2">
-                  {getAssignedDoctors(activeService).map((doc) => (
-                    <button
-                      key={doc.id}
-                      type="button"
-                      onClick={() => handleBookService(activeService.id, doc.id)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#121c20] text-xs font-bold hover:border-teal-600"
-                    >
-                      {doc.fullName}
-                    </button>
-                  ))}
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold" id={`service-card-footer-${service.id}`}>
+                <span className="text-teal-600 group-hover:underline flex items-center gap-1.5" id={`service-card-more-${service.id}`}>
+                  مشاهده جزئیات و تعرفه هزینه
+                  <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-1 transition-transform" />
+                </span>
+                <span className="text-teal-800 bg-teal-50 px-2 py-1 rounded-lg" id={`service-card-price-${service.id}`}>
+                  {service.priceEst}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Services Detail Modal (AnimatePresence - Bento Style overlays) */}
+      <AnimatePresence>
+        {activeServiceModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" id="service-modal-overlay">
+            {/* Modal backdrop */}
+            <motion.div 
+              className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setActiveServiceModal(null)}
+              id="modal-backdrop"
+            />
+            
+            {/* Modal content body */}
+            <motion.div 
+              id="service-modal-content"
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-white w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl z-10 max-h-[90vh] flex flex-col text-right"
+            >
+              {/* Modal header visual decoration */}
+              <div className="p-6 bg-gradient-to-l from-teal-600 to-teal-500 text-white flex items-center justify-between" id="modal-header">
+                <div className="flex items-center gap-3" id="modal-header-title">
+                  <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-white" id="modal-icon">
+                    {renderServiceIcon(activeServiceModal.iconName, "w-6 h-6 text-white")}
+                  </div>
+                  <div>
+                    <h4 className="text-lg font-bold" id="modal-service-title">{activeServiceModal.title}</h4>
+                    <span className="text-xs text-teal-100" id="modal-service-category">دنت فلو | DentFlow</span>
+                  </div>
+                </div>
+                <button 
+                  id="btn-close-modal"
+                  onClick={() => setActiveServiceModal(null)}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                  aria-label="بستن"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Modal content body scrollable */}
+              <div className="p-6 overflow-y-auto space-y-6" id="modal-scroll-area">
+                <div className="space-y-2.5" id="modal-desc-block">
+                  <span className="text-xs font-bold text-slate-400 block">توضیحات خدمات</span>
+                  <p className="text-slate-600 leading-relaxed text-sm sm:text-base font-semibold" id="modal-desc">{activeServiceModal.description}</p>
+                </div>
+
+                <div className="space-y-4" id="modal-details-block">
+                  <span className="text-xs font-bold text-slate-400 block">بخش‌های جزئی و مزایای درمان</span>
+                  <div className="grid sm:grid-cols-2 gap-3" id="modal-details-grid">
+                    {activeServiceModal.details.map((detail, idx) => (
+                      <div key={idx} className="flex items-start gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-100" id={`modal-detail-item-${idx}`}>
+                        <Check className="w-4 h-4 text-teal-600 shrink-0 mt-1" />
+                        <span className="text-xs sm:text-sm text-slate-700 font-bold leading-relaxed">{detail}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-teal-50/50 rounded-2xl p-4 border border-teal-100 flex flex-col sm:flex-row items-center justify-between gap-4" id="modal-pricing">
+                  <div className="text-center sm:text-right" id="modal-price-lbl">
+                    <p className="text-xs text-slate-500 font-bold">تعرفه تقریبی هزینه درمان</p>
+                    <p className="text-base sm:text-lg font-black text-teal-700 mt-1">{activeServiceModal.priceEst}</p>
+                  </div>
+                  <div className="text-xs text-slate-400 font-bold" id="modal-installments-badge">
+                    امکان پرداخت اقساطی بلندمدت با چک صیادی
+                  </div>
                 </div>
               </div>
-            )}
 
-            {activeService.faqs && activeService.faqs.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                  سوالات متداول این درمان
-                </h4>
-                <div className="space-y-2">
-                  {activeService.faqs.map((faq, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1"
-                    >
-                      <div className="font-extrabold text-slate-900 dark:text-white">{faq.q}</div>
-                      <div className="text-slate-600 dark:text-slate-300">{faq.a}</div>
-                    </div>
-                  ))}
-                </div>
+              {/* Modal Footer actions */}
+              <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-end gap-3" id="modal-actions">
+                <button 
+                  id="btn-modal-cancel"
+                  onClick={() => setActiveServiceModal(null)}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-bold text-sm transition-colors"
+                >
+                  انصراف
+                </button>
+                <button 
+                  id="btn-modal-book"
+                  onClick={() => {
+                    onSelectServiceAndBook(activeServiceModal);
+                    setActiveServiceModal(null);
+                  }}
+                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-md transition-colors"
+                >
+                  رزرو نوبت برای این خدمت
+                </button>
               </div>
-            )}
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => handleBookService(activeService.id)}
-                className="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-extrabold flex items-center gap-2"
-              >
-                <Calendar className="w-4 h-4" />
-                <span>رزرو نوبت برای {activeService.title}</span>
-              </button>
-            </div>
+            </motion.div>
           </div>
         )}
-      </Modal>
+      </AnimatePresence>
     </section>
   );
 }
-

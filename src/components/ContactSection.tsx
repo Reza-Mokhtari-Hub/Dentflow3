@@ -1,253 +1,239 @@
 import React, { useState } from "react";
-import { MapPin, Phone, Clock, Send, CheckCircle2, Building2, ExternalLink } from "lucide-react";
-import type { ClinicBranch, ClinicConfig } from "../types/clinic";
-import { apiFetch } from "../lib/api";
-import { toast } from "../lib/toast";
+import { Mail, Check, Phone, MapPin, Clock, Map, PhoneCall } from "lucide-react";
+import { motion } from "motion/react";
 
 interface ContactSectionProps {
-  clinicConfig: ClinicConfig;
-  branches?: ClinicBranch[];
+  clinicConfig: {
+    address: string;
+    phone: string;
+    telegram: string;
+    workingHours: string;
+    doctorName: string;
+    doctorTitle: string;
+    aboutDesc: string;
+    installmentInfo: string;
+  };
 }
 
-export default function ContactSection({ clinicConfig, branches = [] }: ContactSectionProps) {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [subject, setSubject] = useState("");
-  const [message, setMessage] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [selectedBranchId, setSelectedBranchId] = useState<string>(branches[0]?.id || "");
-
-  const activeBranches = branches.filter((b) => b.active);
-  const currentBranch =
-    activeBranches.find((b) => b.id === selectedBranchId) || activeBranches[0] || null;
-  const coords = currentBranch?.coordinates || clinicConfig.coordinates;
+export default function ContactSection({ clinicConfig }: ContactSectionProps) {
+  const [contactSuccess, setContactSuccess] = useState(false);
+  const [isContactSending, setIsContactSending] = useState(false);
+  const [contactName, setContactName] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const [contactError, setContactError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim() || !message.trim()) {
-      toast.error("لطفاً نام، شماره تماس و متن پیام را وارد کنید.");
-      return;
-    }
-    setSending(true);
+    setIsContactSending(true);
+    setContactError("");
     try {
-      await apiFetch("/api/messages", {
+      const response = await fetch("/api/messages", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: name.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
-          subject: subject.trim() || "پیام از فرم تماس سایت",
-          message: message.trim(),
-        }),
+          name: contactName,
+          phone: contactPhone,
+          message: contactMessage
+        })
       });
-      setSent(true);
-      setName("");
-      setPhone("");
-      setEmail("");
-      setSubject("");
-      setMessage("");
-      toast.success("پیام شما با موفقیت برای پذیرش کلینیک ارسال شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در ارسال پیام.");
+
+      if (!response.ok) {
+        throw new Error("Failed to send message");
+      }
+
+      setContactSuccess(true);
+      setContactName("");
+      setContactPhone("");
+      setContactMessage("");
+    } catch (err: any) {
+      console.error(err);
+      setContactError("متأسفانه مشکلی در ارسال پیام به وجود آمد. لطفاً دوباره تلاش کنید.");
     } finally {
-      setSending(false);
+      setIsContactSending(false);
     }
   };
 
   return (
-    <section id="contact" className="py-16 sm:py-24">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 text-right">
-          <div className="space-y-2 max-w-2xl">
-            <span className="text-xs font-extrabold text-teal-700 dark:text-teal-400">
-              ارتباط مستقیم با پذیرش
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              نشانی مطب، شعب کلینیک و ارسال پیام
-            </h2>
-          </div>
+    <section id="contact-page-block" className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full text-right space-y-12 animate-fade-in">
+      <div className="text-center max-w-3xl mx-auto space-y-4">
+        <span className="inline-block px-3 py-1 rounded-full bg-teal-50 text-teal-600 text-xs font-bold border border-teal-100">ارتباط با کلینیک دنت فلو</span>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">اطلاعات تماس و موقعیت جغرافیایی</h2>
+        <p className="text-slate-500 text-sm sm:text-base leading-relaxed font-semibold">
+          برای مشاوره، هماهنگی و یا ارسال نظرات خود می‌توانید از فرم زیر استفاده کنید یا با شماره‌های مستقیم کلینیک در تماس باشید.
+        </p>
+      </div>
 
-          {activeBranches.length > 1 && (
-            <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-              <select
-                value={currentBranch?.id || ""}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
-                aria-label="انتخاب شعبه کلینیک"
-                className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        {/* Card A: Beautiful Direct Inquiry Form (Spans 6 columns) */}
+        <div className="lg:col-span-6 bg-white border border-slate-100 rounded-[32px] p-8 shadow-xl shadow-teal-950/5 flex flex-col justify-between text-right space-y-6">
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5 justify-end mb-2">
+              <h3 className="text-lg font-black text-slate-900">ارسال پیام مستقیم به مدیریت</h3>
+              <Mail className="w-5 h-5 text-teal-600" />
+            </div>
+            <p className="text-xs text-slate-500 font-bold leading-relaxed">
+              اگر سوالی دارید یا تمایل دارید کارشناسان ما با شما تماس بگیرند، فرم زیر را پر کنید. پیام شما مستقیماً به دست مدیریت ارتباط با مراجعین خواهد رسید.
+            </p>
+            
+            {contactSuccess ? (
+              <motion.div 
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="p-6 bg-teal-50 border border-teal-200 rounded-2xl text-center space-y-3"
               >
-                {activeBranches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Contact Details Cards */}
-          <div className="lg:col-span-5 space-y-4 text-right">
-            <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
-                <MapPin className="w-5 h-5" />
-              </div>
-              <div className="space-y-1.5">
-                <h3 className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
-                  {currentBranch ? currentBranch.name : "آدرس کلینیک"}
-                </h3>
-                <p className="text-sm font-bold text-slate-900 dark:text-white leading-relaxed">
-                  {currentBranch ? currentBranch.address : clinicConfig.address}
-                </p>
-                {coords && (
-                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span dir="ltr" className="font-mono">
-                      {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
-                    </span>
-                    <a
-                      href={`https://www.openstreetmap.org/?mlat=${coords.lat}&mlon=${coords.lng}#map=16/${coords.lat}/${coords.lng}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-bold text-teal-700 dark:text-teal-400 hover:underline"
-                    >
-                      <span>مسیریابی روی نقشه</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
-                <Phone className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
-                  تلفن‌های تماس
-                </h3>
-                <a
-                  href={`tel:${clinicConfig.phoneRaw}`}
-                  className="text-sm font-black text-teal-700 dark:text-teal-400 mt-1 block hover:underline tabular-nums"
-                >
-                  {currentBranch?.phone || clinicConfig.phone}
-                </a>
-                {clinicConfig.emergencyPhone && (
-                  <p className="text-xs text-rose-700 dark:text-rose-400 font-bold mt-1 tabular-nums">
-                    اورژانس دندانپزشکی: {clinicConfig.emergencyPhone}
-                  </p>
-                )}
-                {clinicConfig.telegram && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    تلگرام و واتساپ پذیرش: <span dir="ltr">{clinicConfig.telegram}</span>
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
-                <Clock className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
-                  ساعات کاری کلینیک
-                </h3>
-                <p className="text-sm font-bold text-slate-900 dark:text-white mt-1 leading-relaxed">
-                  {currentBranch ? currentBranch.workingHours : clinicConfig.workingHours}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Contact Form */}
-          <div className="lg:col-span-7 bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 text-right shadow-sm">
-            {sent ? (
-              <div className="py-8 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 mx-auto flex items-center justify-center">
-                  <CheckCircle2 className="w-6 h-6" />
+                <div className="w-12 h-12 rounded-full bg-teal-500 text-white flex items-center justify-center mx-auto shadow-md">
+                  <Check className="w-6 h-6" />
                 </div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  پیام شما با موفقیت ثبت شد
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  همکاران پذیرش کلینیک در اولین فرصت با شما تماس خواهند گرفت.
-                </p>
+                <h4 className="text-sm font-black text-teal-900">پیام شما با موفقیت ارسال شد</h4>
+                <p className="text-xs text-teal-700 font-bold">همکاران ما در اولین فرصت (حداکثر ۱ ساعت آینده) جهت هماهنگی و مشاوره با شما تماس خواهند گرفت.</p>
                 <button
-                  type="button"
-                  onClick={() => setSent(false)}
-                  className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold"
+                  onClick={() => setContactSuccess(false)}
+                  className="px-4 py-1.5 bg-white border border-teal-200 text-teal-700 text-xs font-black rounded-lg hover:bg-teal-50 transition-colors cursor-pointer"
                 >
-                  ارسال پیام دیگر
+                  ارسال پیام جدید
                 </button>
-              </div>
+              </motion.div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  ارسال پیام به پذیرش کلینیک
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <input
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold text-slate-700 block">نام و نام خانوادگی:</label>
+                  <input 
                     type="text"
                     required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="نام و نام خانوادگی *"
-                    aria-label="نام و نام خانوادگی"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-teal-600"
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 text-right font-semibold focus:outline-none focus:border-teal-500 focus:bg-white"
+                    placeholder="مثلاً: علیرضا محمدی"
                   />
-                  <input
+                </div>
+                
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold text-slate-700 block">شماره تماس مستقیم (همراه):</label>
+                  <input 
                     type="tel"
                     required
-                    dir="ltr"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="09123456789 *"
-                    aria-label="شماره تماس"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-sm font-mono text-left text-slate-900 dark:text-white focus:outline-none focus:border-teal-600"
+                    pattern="09[0-9]{9}"
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 text-left font-mono focus:outline-none focus:border-teal-500 focus:bg-white"
+                    placeholder="09123456789"
                   />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <input
-                    type="email"
-                    dir="ltr"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="ایمیل (اختیاری)"
-                    aria-label="ایمیل"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-sm font-mono text-left text-slate-900 dark:text-white focus:outline-none focus:border-teal-600"
-                  />
-                  <input
-                    type="text"
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    placeholder="موضوع پیام"
-                    aria-label="موضوع پیام"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-teal-600"
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold text-slate-700 block">متن پیام یا سوال شما:</label>
+                  <textarea 
+                    required
+                    rows={4}
+                    value={contactMessage}
+                    onChange={(e) => setContactMessage(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 text-right font-semibold focus:outline-none focus:border-teal-500 focus:bg-white"
+                    placeholder="پیام خود، خدمات مورد نظر یا سوال تخصصی خود را بنویسید..."
                   />
                 </div>
-                <textarea
-                  rows={4}
-                  required
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="متن پرسش یا پیام خود را بنویسید..."
-                  aria-label="متن پیام"
-                  className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-teal-600 resize-none"
-                />
+
+                {contactError && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl text-xs font-bold text-center">
+                    {contactError}
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={sending}
-                  className="px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-extrabold text-sm flex items-center gap-2 transition-colors"
+                  disabled={isContactSending}
+                  className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs sm:text-sm shadow-md hover:shadow-teal-600/10 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <Send className="w-4 h-4" />
-                  <span>{sending ? "در حال ارسال..." : "ارسال پیام"}</span>
+                  {isContactSending ? "در حال ارسال پیام..." : "ثبت و ارسال پیام ارتباطی"}
                 </button>
               </form>
             )}
+          </div>
+        </div>
+
+        {/* Card B: Location and Details (Spans 6 columns) */}
+        <div className="lg:col-span-6 bg-white border border-slate-100 rounded-[32px] p-8 shadow-xl shadow-teal-950/5 flex flex-col justify-between text-right space-y-6">
+          <div className="space-y-6">
+            <div className="flex items-center gap-2.5 justify-end">
+              <h3 className="text-lg font-black text-slate-900">راه‌های ارتباطی مستقیم</h3>
+              <PhoneCall className="w-5 h-5 text-teal-600" />
+            </div>
+
+            {/* Contact items */}
+            <div className="space-y-5">
+              <div className="flex gap-4 items-start">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-100/30 shadow-sm">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm">آدرس فیزیکی کلینیک</h4>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-semibold">{clinicConfig.address}</p>
+                </div>
+              </div>
+
+              <div className="flex gap-4 items-start">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-100/30 shadow-sm">
+                  <Phone className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm">تلفن‌های تماس مستقیم</h4>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-black">{clinicConfig.phone}</p>
+                  <p className="text-[10px] text-slate-400 font-bold">پاسخگویی سریع در تلگرام و واتس‌اپ: {clinicConfig.telegram}</p>
+                </div>
+              </div>
+
+              <div className="flex gap-4 items-start">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-100/30 shadow-sm">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm">ساعات کاری کلینیک</h4>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-semibold">{clinicConfig.workingHours}</p>
+                  <p className="text-[10px] text-rose-500 font-bold">پذیرش بخش اورژانس و تسکین درد به صورت شبانه‌روزی</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Map widget inside the right block */}
+          <div className="bg-[#F8FCFC] rounded-2xl p-4 border border-slate-100 relative overflow-hidden flex flex-col justify-between aspect-video" id="contact-page-map">
+            <div className="absolute inset-0 bg-teal-500/5 pointer-events-none" />
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-25">
+              <div className="w-full h-1 bg-teal-600 absolute rotate-12" />
+              <div className="w-full h-1 bg-teal-600 absolute -rotate-45" />
+              <div className="h-full w-1 bg-teal-600 absolute left-1/3" />
+              <div className="h-full w-1 bg-teal-600 absolute right-1/4" />
+            </div>
+
+            <div className="relative z-10 flex flex-col justify-between h-full">
+              <div className="flex items-center gap-2">
+                <Map className="w-4 h-4 text-teal-600" />
+                <span className="text-[11px] font-bold text-slate-600">موقعیت دنت فلو روی نقشه دیجیتال</span>
+              </div>
+
+              <div className="my-auto text-center animate-bounce-slow">
+                <div className="relative inline-block">
+                  <div className="absolute -top-1 -left-1 w-5 h-5 rounded-full bg-rose-500/30 animate-ping" />
+                  <div className="w-3.5 h-3.5 bg-rose-500 rounded-full border-2 border-white shadow-md relative z-10 mx-auto" />
+                </div>
+                <p className="text-[11px] font-black text-slate-900 mt-1.5">الهیه، خیابان فرشته، ساختمان پزشکان مریم</p>
+              </div>
+
+              <div className="flex justify-between items-center bg-white/95 backdrop-blur-sm p-2 rounded-xl border border-slate-100">
+                <div className="text-right">
+                  <p className="text-[9px] font-black text-slate-800">نزدیک‌ترین مترو</p>
+                  <p className="text-[8px] text-slate-500 font-bold">ایستگاه تجریش</p>
+                </div>
+                <a 
+                  href="https://maps.google.com" 
+                  target="_blank" 
+                  rel="noreferrer"
+                  className="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[9px] font-bold shadow-sm transition-colors"
+                >
+                  مسیریابی در گوگل مپ
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </div>

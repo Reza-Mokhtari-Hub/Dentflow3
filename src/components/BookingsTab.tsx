@@ -1,839 +1,495 @@
-import React, { useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  XCircle,
-  Trash2,
-  Mail,
-  Search,
-  Calendar,
-  Phone,
-  MessageSquare,
-  Clock,
-  UserCheck,
-  Building2,
-  Plus,
-} from "lucide-react";
-import type {
-  Booking,
-  BookingLifecycleStatus,
-  ClinicBranch,
-  ClinicConfig,
-  DoctorProfile,
-  RoomUnit,
-  Service,
-  StaffSchedule,
-  WaitingListEntry,
-} from "../types/clinic";
-import { apiFetch } from "../lib/api";
+import React, { useState } from "react";
 import { toast } from "../lib/toast";
+import { motion, AnimatePresence } from "motion/react";
+import { Calendar, Edit3, Check, X, Trash2, Save, RefreshCw, Mail } from "lucide-react";
+import JalaliDatePicker from "./JalaliDatePicker";
 import { toPersianDigits } from "../lib/jalali";
-import StatusBadge from "./ui/StatusBadge";
-import EmptyState from "./ui/EmptyState";
-import ConfirmDialog from "./ui/ConfirmDialog";
 
-interface BookingsTabProps {
-  bookings: Booking[];
-  setBookings: React.Dispatch<React.SetStateAction<Booking[]>>;
-  services: Service[];
-  clinicConfig: ClinicConfig;
-  adminToken: string | null;
-  branches?: ClinicBranch[];
-  doctors?: DoctorProfile[];
-  rooms?: RoomUnit[];
-  schedules?: StaffSchedule[];
-  waitingList?: WaitingListEntry[];
-  canWriteBookings?: boolean;
-  canManageOperations?: boolean;
+interface Booking {
+  id: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  serviceId: string;
+  date: string;
+  timeSlot: "morning" | "afternoon";
+  notes?: string;
+  status: "pending" | "approved" | "cancelled";
+  createdAt: string;
+  adminComment?: string;
 }
 
-const LIFECYCLE_LABELS: Record<BookingLifecycleStatus, string> = {
-  requested: "ثبت‌شده",
-  confirmed: "تاییدشده",
-  checked_in: "ورود و پذیرش",
-  waiting: "در سالن انتظار",
-  in_treatment: "در اتاق درمان",
-  completed: "تکمیل شده",
-  cancelled: "لغو شده",
-  no_show: "عدم حضور",
-  rescheduled: "درخواست جابجایی",
-};
+interface Service {
+  id: string;
+  title: string;
+  description: string;
+  iconName: string;
+  details: string[];
+  priceEst: string;
+}
 
-const WEEK_DAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنج‌شنبه", "جمعه"];
+interface BookingsTabProps {
+  useLocalDb: boolean;
+  setUseLocalDb: (val: boolean) => void;
+  adminStats: {
+    total: number;
+    pending: number;
+    approved: number;
+    cancelled: number;
+  };
+  adminFilter: string;
+  setAdminFilter: (val: string) => void;
+  filteredBookings: Booking[];
+  services: Service[];
+  updateBookingStatus: (id: string, status: "pending" | "approved" | "cancelled") => void;
+  updateBookingDetails: (id: string, details: { date: string; timeSlot: "morning" | "afternoon"; adminComment: string }) => void;
+  deleteBooking: (id: string) => void;
+  refreshBookings: () => void;
+  adminToken: string | null;
+  clinicConfig: any;
+}
 
 export default function BookingsTab({
-  bookings,
-  setBookings,
+  useLocalDb,
+  setUseLocalDb,
+  adminStats,
+  adminFilter,
+  setAdminFilter,
+  filteredBookings,
   services,
-  clinicConfig,
+  updateBookingStatus,
+  updateBookingDetails,
+  deleteBooking,
+  refreshBookings,
   adminToken,
-  branches: initialBranches = [],
-  doctors: initialDoctors = [],
-  rooms: initialRooms = [],
-  schedules: initialSchedules = [],
-  waitingList: initialWaiting = [],
-  canWriteBookings = true,
-  canManageOperations = true,
+  clinicConfig
 }: BookingsTabProps) {
-  const [subTab, setSubTab] = useState<"bookings" | "waiting" | "operations">("bookings");
-  const [filterStatus, setFilterStatus] = useState<"all" | "pending" | "approved" | "cancelled">("all");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [commentMap, setCommentMap] = useState<Record<string, string>>({});
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Booking | null>(null);
+  // Editing state local to BookingsTab
+  const [activeEditingId, setActiveEditingId] = useState<string | null>(null);
+  const [editDate, setEditDate] = useState("");
+  const [editTimeSlot, setEditTimeSlot] = useState<"morning" | "afternoon">("morning");
+  const [editAdminComment, setEditAdminComment] = useState("");
 
-  const [branches, setBranches] = useState<ClinicBranch[]>(initialBranches);
-  const [doctors, setDoctors] = useState<DoctorProfile[]>(initialDoctors);
-  const [rooms, setRooms] = useState<RoomUnit[]>(initialRooms);
-  const [schedules, setSchedules] = useState<StaffSchedule[]>(initialSchedules);
-  const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(initialWaiting);
+  const [activeEmailId, setActiveEmailId] = useState<string | null>(null);
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
+  const [emailSending, setEmailSending] = useState(false);
 
-  // Waiting List Form
-  const [wlName, setWlName] = useState("");
-  const [wlPhone, setWlPhone] = useState("");
-  const [wlServiceId, setWlServiceId] = useState(services[0]?.id || "implant");
-  const [wlDate, setWlDate] = useState("1405/04/20");
-  const [wlSlot, setWlSlot] = useState<"morning" | "afternoon" | "any">("any");
-  const [wlPriority, setWlPriority] = useState<"normal" | "urgent">("normal");
-
-  // Operations Forms
-  const [roomName, setRoomName] = useState("");
-  const [roomUnitNumber, setRoomUnitNumber] = useState("");
-  const [roomType, setRoomType] = useState<RoomUnit["type"]>("general");
-  const [schDoctorId, setSchDoctorId] = useState(initialDoctors[0]?.id || "doc-mokhtari");
-  const [schDay, setSchDay] = useState("0");
-  const [schShift, setSchShift] = useState<"morning" | "afternoon">("morning");
-  const [schStart, setSchStart] = useState("09:00");
-  const [schEnd, setSchEnd] = useState("13:00");
-
-  useEffect(() => {
-    apiFetch<{
-      ok: boolean;
-      branches: ClinicBranch[];
-      doctors: DoctorProfile[];
-      rooms: RoomUnit[];
-      schedules: StaffSchedule[];
-      waitingList: WaitingListEntry[];
-    }>("/api/operations/overview", { token: adminToken })
-      .then((res) => {
-        if (res.branches) setBranches(res.branches);
-        if (res.doctors) setDoctors(res.doctors);
-        if (res.rooms) setRooms(res.rooms);
-        if (res.schedules) setSchedules(res.schedules);
-        if (res.waitingList) setWaitingList(res.waitingList);
-      })
-      .catch(() => {
-        // ignore
-      });
-  }, [adminToken]);
-
-  const filtered = bookings.filter((b) => {
-    if (filterStatus !== "all" && b.status !== filterStatus) return false;
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      b.fullName.toLowerCase().includes(q) ||
-      b.phone.includes(q) ||
-      b.id.toLowerCase().includes(q) ||
-      b.date.includes(q)
-    );
-  });
-
-  const handleStatusUpdate = async (booking: Booking, status: "pending" | "approved" | "cancelled") => {
-    setBusyId(booking.id);
-    const adminComment = commentMap[booking.id] ?? booking.adminComment ?? "";
-    try {
-      const res = await apiFetch<{ booking: Booking }>(`/api/bookings/${encodeURIComponent(booking.id)}`, {
-        method: "PUT",
-        token: adminToken,
-        body: JSON.stringify({ status, adminComment }),
-      });
-      setBookings((prev) => prev.map((item) => (item.id === booking.id ? res.booking : item)));
-      toast.success(
-        status === "approved"
-          ? "نوبت با موفقیت تایید شد."
-          : status === "cancelled"
-          ? "نوبت لغو شد."
-          : "وضعیت نوبت بروزرسانی شد."
-      );
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در تغییر وضعیت نوبت.");
-    } finally {
-      setBusyId(null);
-    }
+  const getServiceTitle = (srvId: string) => {
+    return services.find((s) => s.id === srvId)?.title || srvId;
   };
 
-  const handleLifecycleUpdate = async (
-    booking: Booking,
-    updates: {
-      lifecycleStatus?: BookingLifecycleStatus;
-      doctorId?: string;
-      roomId?: string;
-      branchId?: string;
-    }
-  ) => {
-    setBusyId(booking.id);
+  const sendCustomEmail = async (booking: Booking) => {
+    if (!booking.email) return;
+    setEmailSending(true);
     try {
-      const res = await apiFetch<{ booking: Booking }>(
-        `/api/operations/bookings/${encodeURIComponent(booking.id)}/lifecycle`,
-        {
-          method: "PATCH",
-          token: adminToken,
-          body: JSON.stringify(updates),
-        }
-      );
-      setBookings((prev) => prev.map((item) => (item.id === booking.id ? res.booking : item)));
-      toast.success("اطلاعات عملیاتی نوبت بروزرسانی شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تداخل یا خطا در بروزرسانی نوبت.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setBusyId(deleteTarget.id);
-    try {
-      await apiFetch(`/api/bookings/${encodeURIComponent(deleteTarget.id)}`, {
-        method: "DELETE",
-        token: adminToken,
-      });
-      setBookings((prev) => prev.filter((item) => item.id !== deleteTarget.id));
-      toast.success("نوبت با موفقیت حذف شد.");
-      setDeleteTarget(null);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در حذف نوبت.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleSendEmailNotification = async (booking: Booking) => {
-    if (!booking.email) {
-      toast.warning("برای این نوبت ایمیلی ثبت نشده است.");
-      return;
-    }
-    setBusyId(booking.id);
-    try {
-      const statusLabel =
-        booking.status === "approved"
-          ? "تایید شده"
-          : booking.status === "cancelled"
-          ? "لغو شده"
-          : "در انتظار بررسی";
-      const srvTitle = services.find((s) => s.id === booking.serviceId)?.title || booking.serviceId;
-      await apiFetch("/api/send-email", {
+      const res = await fetch("/api/send-email", {
         method: "POST",
-        token: adminToken,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`
+        },
         body: JSON.stringify({
           to: booking.email,
-          subject: `اطلاع‌رسانی نوبت کلینیک دنت فلو (${booking.id})`,
-          body: `<div dir="rtl"><p>${booking.fullName} عزیز،</p><p>وضعیت نوبت شما با کد رهگیری <strong>${booking.id}</strong> برای خدمت <strong>${srvTitle}</strong> در تاریخ ${booking.date}: <strong>${statusLabel}</strong></p>${
-            booking.adminComment ? `<p>توضیح پذیرش: ${booking.adminComment}</p>` : ""
-          }</div>`,
-        }),
+          subject: emailSubject,
+          body: `<div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; text-align: right; line-height: 1.6; padding: 20px;">
+                  <h2>سلام ${booking.fullName} عزیز،</h2>
+                  <p>${emailBody.replace(/\n/g, '<br/>')}</p>
+                  <hr style="border: 1px solid #eee; margin: 20px 0;"/>
+                  <p style="font-size: 12px; color: #777;">با تشکر،<br/>کلینیک دنت فلو</p>
+                </div>`
+        })
       });
-      toast.success(`ایمیل اطلاع‌رسانی به ${booking.email} ارسال شد.`);
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success("ایمیل با موفقیت ارسال شد.");
+        setActiveEmailId(null);
+        setEmailSubject("");
+        setEmailBody("");
+      } else {
+        toast.error(data.error || "خطا در ارسال ایمیل.");
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در ارسال ایمیل.");
+      toast.error("خطا در برقراری ارتباط با سرور.");
     } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleAddWaitingList = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await apiFetch<{ entry: WaitingListEntry }>("/api/operations/waiting-list", {
-        method: "POST",
-        token: adminToken,
-        body: JSON.stringify({
-          fullName: wlName.trim(),
-          phone: wlPhone.trim(),
-          serviceId: wlServiceId,
-          preferredDate: wlDate.trim(),
-          preferredSlot: wlSlot,
-          priority: wlPriority,
-        }),
-      });
-      setWaitingList((prev) => [res.entry, ...prev]);
-      setWlName("");
-      setWlPhone("");
-      toast.success("بیمار به لیست انتظار اضافه شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در افزودن به لیست انتظار.");
-    }
-  };
-
-  const handleWaitingStatus = async (id: string, status: WaitingListEntry["status"]) => {
-    try {
-      const res = await apiFetch<{ entry: WaitingListEntry }>(
-        `/api/operations/waiting-list/${encodeURIComponent(id)}`,
-        {
-          method: "PATCH",
-          token: adminToken,
-          body: JSON.stringify({ status }),
-        }
-      );
-      setWaitingList((prev) => prev.map((w) => (w.id === id ? res.entry : w)));
-      toast.success("وضعیت لیست انتظار بروزرسانی شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در تغییر وضعیت.");
-    }
-  };
-
-  const handleCreateRoom = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await apiFetch<{ room: RoomUnit }>("/api/operations/rooms", {
-        method: "POST",
-        token: adminToken,
-        body: JSON.stringify({
-          name: roomName.trim(),
-          unitNumber: roomUnitNumber.trim(),
-          type: roomType,
-          branchId: branches[0]?.id || "branch-main",
-          status: "available",
-        }),
-      });
-      setRooms((prev) => [...prev, res.room]);
-      setRoomName("");
-      setRoomUnitNumber("");
-      toast.success("اتاق / یونیت جدید ثبت شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در ثبت یونیت.");
-    }
-  };
-
-  const handleCreateSchedule = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const doc = doctors.find((d) => d.id === schDoctorId);
-    try {
-      const res = await apiFetch<{ schedule: StaffSchedule }>("/api/operations/schedules", {
-        method: "POST",
-        token: adminToken,
-        body: JSON.stringify({
-          staffId: schDoctorId,
-          doctorId: schDoctorId,
-          staffName: doc?.fullName || "دندانپزشک",
-          branchId: branches[0]?.id || "branch-main",
-          dayOfWeek: Number(schDay),
-          shift: schShift,
-          startTime: schStart,
-          endTime: schEnd,
-          maxBookings: 8,
-          active: true,
-        }),
-      });
-      setSchedules((prev) => [...prev, res.schedule]);
-      toast.success("شیفت کاری پزشک ثبت شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تداخل در ثبت برنامه پزشک.");
+      setEmailSending(false);
     }
   };
 
   return (
-    <div className="space-y-6 text-right" id="bookings-tab">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-        <div>
-          <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-            مدیریت نوبت‌ها، پذیرش و زمان‌بندی کلینیک
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            گردش‌کار کامل پذیرش بیمار، تخصیص پزشک و یونیت، لیست انتظار و برنامه شیفت پزشکان ({toPersianDigits(bookings.length)} نوبت)
-          </p>
+    <div className="space-y-8" id="tab-bookings-content">
+      {/* Quick Stats Grid */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" id="admin-stats-grid">
+        <div className="bg-[#F8FCFC] border border-slate-100 p-5 rounded-2xl flex flex-col justify-between" id="stat-total">
+          <span className="text-xs font-bold text-slate-500">کل نوبت‌های ثبت شده</span>
+          <span className="text-2xl sm:text-3xl font-black text-slate-800 mt-2 font-mono">{adminStats.total}</span>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setSubTab("bookings")}
-            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border ${
-              subTab === "bookings"
-                ? "bg-teal-700 text-white border-teal-700"
-                : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
-            }`}
-          >
-            لیست نوبت‌ها ({toPersianDigits(bookings.length)})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("waiting")}
-            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1 ${
-              subTab === "waiting"
-                ? "bg-teal-700 text-white border-teal-700"
-                : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>لیست انتظار ({toPersianDigits(waitingList.length)})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("operations")}
-            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1 ${
-              subTab === "operations"
-                ? "bg-teal-700 text-white border-teal-700"
-                : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>اتاق‌ها، شعب و برنامه پزشکان</span>
-          </button>
+        <div className="bg-amber-50/50 border border-amber-100 p-5 rounded-2xl flex flex-col justify-between" id="stat-pending">
+          <span className="text-xs font-bold text-amber-700">در انتظار بررسی پذیرش</span>
+          <span className="text-2xl sm:text-3xl font-black text-amber-600 mt-2 font-mono">{adminStats.pending}</span>
+        </div>
+
+        <div className="bg-teal-50/50 border border-teal-100 p-5 rounded-2xl flex flex-col justify-between" id="stat-approved">
+          <span className="text-xs font-bold text-teal-700">تایید نهایی شده</span>
+          <span className="text-2xl sm:text-3xl font-black text-teal-600 mt-2 font-mono">{adminStats.approved}</span>
+        </div>
+
+        <div className="bg-rose-50/50 border border-rose-100 p-5 rounded-2xl flex flex-col justify-between" id="stat-cancelled">
+          <span className="text-xs font-bold text-rose-700">لغو شده یا عدم پاسخ</span>
+          <span className="text-2xl sm:text-3xl font-black text-rose-600 mt-2 font-mono">{adminStats.cancelled}</span>
         </div>
       </div>
 
-      {subTab === "bookings" && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-[240px] max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3 pointer-events-none" />
-              <input
-                type="search"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="جستجو بر اساس نام، موبایل، تاریخ یا کد رهگیری..."
-                className="w-full pr-10 pl-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-teal-600"
-              />
-            </div>
+      {/* Filter controls and count */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2" id="admin-filters">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto" id="admin-filter-buttons">
+          {[
+            { value: "all", label: "همه نوبت‌ها" },
+            { value: "pending", label: "در انتظار بررسی" },
+            { value: "approved", label: "تایید شده" },
+            { value: "cancelled", label: "لغو شده" }
+          ].map((f) => (
+            <button
+              key={f.value}
+              id={`filter-btn-${f.value}`}
+              onClick={() => setAdminFilter(f.value)}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                adminFilter === f.value 
+                  ? "bg-teal-600 text-white shadow-md shadow-teal-600/15" 
+                  : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+          
+          {/* Manual Refresh Button */}
+          <button
+            type="button"
+            onClick={refreshBookings}
+            className="px-4 py-2 rounded-xl text-xs font-black bg-teal-50/50 hover:bg-teal-100 text-teal-700 border border-teal-200/50 transition-all cursor-pointer flex items-center gap-1.5"
+            title="به‌روزرسانی زنده نوبت‌ها از سرور"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>به‌روزرسانی</span>
+          </button>
+        </div>
+        <span className="text-xs font-bold text-slate-400 shrink-0 self-end sm:self-auto" id="filtered-count">
+          تعداد موارد یافته شده: {filteredBookings.length} مورد
+        </span>
+      </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {(["all", "pending", "approved", "cancelled"] as const).map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setFilterStatus(status)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                    filterStatus === status
-                      ? "bg-teal-700 text-white border-teal-700"
-                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+      {/* Live Bookings Table / Cards */}
+      <div className="space-y-4" id="admin-bookings-list">
+        {filteredBookings.length === 0 ? (
+          <div className="text-center py-16 bg-slate-50 rounded-2xl border border-dashed border-slate-200" id="empty-bookings">
+            <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+            <p className="text-sm font-extrabold text-slate-500">هیچ درخواستی در این دسته‌بندی یافت نشد.</p>
+            <p className="text-xs text-slate-400 mt-1">مراجعین جدید به صورت زنده در این جدول ظاهر خواهند شد.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4" id="bookings-grid-list">
+            <AnimatePresence mode="popLayout">
+              {filteredBookings.map((b) => (
+                <motion.div
+                  key={b.id}
+                  id={`admin-booking-row-${b.id}`}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  className={`p-5 rounded-2xl border transition-all ${
+                    b.status === "approved" 
+                      ? "bg-teal-50/20 border-teal-100" 
+                      : b.status === "cancelled"
+                      ? "bg-rose-50/10 border-rose-100/50"
+                      : "bg-white border-slate-100 shadow-md shadow-teal-950/5 hover:border-slate-300"
                   }`}
                 >
-                  {status === "all" && `همه (${toPersianDigits(bookings.length)})`}
-                  {status === "pending" &&
-                    `معلق (${toPersianDigits(bookings.filter((b) => b.status === "pending").length)})`}
-                  {status === "approved" &&
-                    `تایید شده (${toPersianDigits(bookings.filter((b) => b.status === "approved").length)})`}
-                  {status === "cancelled" &&
-                    `لغو شده (${toPersianDigits(bookings.filter((b) => b.status === "cancelled").length)})`}
-                </button>
-              ))}
-            </div>
-          </div>
+                  <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4" id={`row-layout-${b.id}`}>
+                    
+                    {/* Main info */}
+                    <div className="space-y-3 flex-1" id={`row-info-${b.id}`}>
+                      <div className="flex flex-wrap items-center gap-2" id={`row-badge-row-${b.id}`}>
+                        <span className="font-mono font-bold text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200">{b.id}</span>
+                        
+                        {b.status === "pending" && (
+                          <span className="text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-lg">در انتظار تماس پذیرش</span>
+                        )}
+                        {b.status === "approved" && (
+                          <span className="text-[10px] font-black bg-teal-50 text-teal-700 border border-teal-200 px-2.5 py-1 rounded-lg">تایید و رزرو قطعی</span>
+                        )}
+                        {b.status === "cancelled" && (
+                          <span className="text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-1 rounded-lg">لغو شده</span>
+                        )}
 
-          {filtered.length === 0 ? (
-            <EmptyState
-              icon={<Calendar className="w-6 h-6" />}
-              title="نوبتی یافت نشد"
-              description="هیچ نوبتی با فیلتر انتخاب‌شده وجود ندارد."
-            />
-          ) : (
-            <div className="space-y-4">
-              {filtered.map((b) => {
-                const serviceTitle = services.find((s) => s.id === b.serviceId)?.title || b.serviceId;
-                const commentVal = commentMap[b.id] ?? b.adminComment ?? "";
-                const isBusy = busyId === b.id;
-                const lifecycle: BookingLifecycleStatus =
-                  b.lifecycleStatus ||
-                  (b.status === "approved" ? "confirmed" : b.status === "cancelled" ? "cancelled" : "requested");
+                        <span className="text-[10px] text-slate-400 font-bold" dir="ltr">
+                          {new Date(b.createdAt).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
 
-                return (
-                  <div
-                    key={b.id}
-                    className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
-                  >
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="font-mono text-xs font-black text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60 px-2.5 py-0.5 rounded-md">
-                            {b.id}
-                          </span>
-                          <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                            {b.fullName}
-                          </h4>
-                          <StatusBadge status={b.status} customLabel={LIFECYCLE_LABELS[lifecycle] || undefined} />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs sm:text-sm" id={`row-details-${b.id}`}>
+                        <div>
+                          <span className="text-slate-400 font-bold block text-[11px]">بیمار:</span>
+                          <span className="font-extrabold text-slate-900 block mt-0.5">{b.fullName}</span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400 font-semibold pt-1">
-                          <span className="inline-flex items-center gap-1 tabular-nums" dir="ltr">
-                            <Phone className="w-3.5 h-3.5" />
-                            {b.phone}
-                          </span>
-                          <span className="tabular-nums">
-                            {toPersianDigits(b.date)} —{" "}
-                            {b.timeSlot === "morning"
-                              ? clinicConfig.shiftMorningName
-                              : clinicConfig.shiftAfternoonName}
-                          </span>
-                          <span className="text-teal-700 dark:text-teal-400 font-bold">
-                            {serviceTitle}
-                          </span>
+                        <div>
+                          <span className="text-slate-400 font-bold block text-[11px]">شماره تماس:</span>
+                          <a href={`tel:${b.phone}`} className="font-bold text-teal-600 hover:underline block mt-0.5 font-mono text-right" dir="ltr">{b.phone}</a>
+                        </div>
+                        {b.email && (
+                          <div className="lg:col-span-1">
+                            <span className="text-slate-400 font-bold block text-[11px]">ایمیل:</span>
+                            <span className="font-bold text-slate-700 block mt-0.5 font-mono text-[11px] truncate" dir="ltr" title={b.email}>{b.email}</span>
+                          </div>
+                        )}
+                        <div>
+                          <span className="text-slate-400 font-bold block text-[11px]">خدمت مورد نظر:</span>
+                          <span className="font-semibold text-slate-700 block mt-0.5">{getServiceTitle(b.serviceId)}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 font-bold block text-[11px]">تاریخ و شیفت:</span>
+                          <span className="font-bold text-slate-800 block mt-0.5">{toPersianDigits(b.date)} ({b.timeSlot === "morning" ? (clinicConfig?.shiftMorningName || "شیفت صبح") : (clinicConfig?.shiftAfternoonName || "شیفت عصر")})</span>
                         </div>
                       </div>
 
-                      {canWriteBookings && (
-                        <div className="flex flex-wrap items-center gap-2">
-                          {b.status !== "approved" && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleStatusUpdate(b, "approved")}
-                              className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>تایید نوبت</span>
-                            </button>
-                          )}
-                          {lifecycle !== "checked_in" && lifecycle !== "completed" && b.status !== "cancelled" && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleLifecycleUpdate(b, { lifecycleStatus: "checked_in" })}
-                              className="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold flex items-center gap-1"
-                            >
-                              <UserCheck className="w-3.5 h-3.5" />
-                              <span>اعلام ورود (Check-in)</span>
-                            </button>
-                          )}
-                          {b.status !== "cancelled" && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleStatusUpdate(b, "cancelled")}
-                              className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold flex items-center gap-1"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>لغو</span>
-                            </button>
-                          )}
-                          {b.email && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleSendEmailNotification(b)}
-                              title="ارسال ایمیل اطلاع‌رسانی"
-                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
-                            >
-                              <Mail className="w-4 h-4" />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => setDeleteTarget(b)}
-                            aria-label="حذف نوبت"
-                            className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                      {b.notes && (
+                        <div className="bg-slate-50 p-3 rounded-xl text-xs text-slate-600 border border-slate-100 font-semibold mt-2" id={`row-notes-${b.id}`}>
+                          <span className="font-extrabold text-slate-900 ml-1">توضیحات بیمار:</span>
+                          {b.notes}
+                        </div>
+                      )}
+
+                      {b.adminComment && (
+                        <div className="bg-teal-50/40 p-3 rounded-xl text-xs text-slate-700 border border-teal-100 font-semibold mt-2" id={`row-admin-comment-${b.id}`}>
+                          <span className="font-extrabold text-teal-800 ml-1">توضیحات و پاسخ مطب:</span>
+                          {b.adminComment}
                         </div>
                       )}
                     </div>
 
-                    {/* Lifecycle + Doctor + Room Assignments */}
-                    {canWriteBookings && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                        <select
-                          value={lifecycle}
-                          disabled={isBusy}
-                          onChange={(e) =>
-                            void handleLifecycleUpdate(b, {
-                              lifecycleStatus: e.target.value as BookingLifecycleStatus,
-                            })
-                          }
-                          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
-                        >
-                          {Object.entries(LIFECYCLE_LABELS).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              مرحله: {v}
-                            </option>
-                          ))}
-                        </select>
-
-                        <select
-                          value={b.doctorId || ""}
-                          disabled={isBusy}
-                          onChange={(e) =>
-                            void handleLifecycleUpdate(b, { doctorId: e.target.value || undefined })
-                          }
-                          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
-                        >
-                          <option value="">پزشک معالج: نامشخص</option>
-                          {doctors.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.fullName}
-                            </option>
-                          ))}
-                        </select>
-
-                        <select
-                          value={b.roomId || ""}
-                          disabled={isBusy}
-                          onChange={(e) =>
-                            void handleLifecycleUpdate(b, { roomId: e.target.value || undefined })
-                          }
-                          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
-                        >
-                          <option value="">یونیت / اتاق درمان: نامشخص</option>
-                          {rooms.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.name} ({r.unitNumber}) {r.status === "maintenance" ? "- در تعمیر" : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {b.rescheduleReason && (
-                      <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800">
-                        درخواست تغییر از پورتال بیمار: {b.rescheduleReason}
-                        {b.rescheduleRequestedDate ? ` (تاریخ پیشنهادی: ${b.rescheduleRequestedDate})` : ""}
-                      </p>
-                    )}
-
-                    {b.notes && (
-                      <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                        یادداشت بیمار: {b.notes}
-                      </p>
-                    )}
-
-                    {canWriteBookings && (
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <div className="relative flex-1">
-                          <MessageSquare className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3" />
-                          <input
-                            type="text"
-                            value={commentVal}
-                            onChange={(e) =>
-                              setCommentMap((prev) => ({ ...prev, [b.id]: e.target.value }))
-                            }
-                            placeholder="یادداشت پذیرش / ساعت دقیق حضور بیمار..."
-                            className="w-full pr-9 pl-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-teal-600"
-                          />
-                        </div>
+                    {/* Quick Admin Actions */}
+                    <div className="flex flex-row lg:flex-col items-center justify-end gap-2 border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100" id={`row-actions-${b.id}`}>
+                      
+                      <div className="flex flex-wrap gap-2 w-full justify-end" id={`action-btn-group-${b.id}`}>
                         <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleStatusUpdate(b, b.status)}
-                          className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white text-xs font-bold shrink-0"
+                          id={`btn-edit-trigger-${b.id}`}
+                          onClick={() => {
+                            setActiveEditingId(b.id);
+                            setEditDate(b.date);
+                            setEditTimeSlot(b.timeSlot);
+                            setEditAdminComment(b.adminComment || "");
+                          }}
+                          className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs transition-colors flex items-center gap-1 w-full sm:w-auto justify-center cursor-pointer border border-slate-200"
                         >
-                          ذخیره یادداشت
+                          <Edit3 className="w-3.5 h-3.5 text-slate-500" />
+                          <span>ویرایش نوبت</span>
+                        </button>
+
+                        {b.email && (
+                          <button
+                            id={`btn-email-trigger-${b.id}`}
+                            onClick={() => setActiveEmailId(b.id)}
+                            className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-extrabold text-xs transition-colors flex items-center gap-1 w-full sm:w-auto justify-center cursor-pointer"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>ارسال ایمیل</span>
+                          </button>
+                        )}
+
+                        {b.status !== "approved" && (
+                          <button
+                            id={`btn-approve-${b.id}`}
+                            onClick={() => updateBookingStatus(b.id, "approved")}
+                            className="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs transition-colors flex items-center gap-1 w-full sm:w-auto justify-center cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>تایید نوبت</span>
+                          </button>
+                        )}
+
+                        {b.status !== "cancelled" && (
+                          <button
+                            id={`btn-cancel-${b.id}`}
+                            onClick={() => updateBookingStatus(b.id, "cancelled")}
+                            className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-extrabold text-xs transition-colors flex items-center gap-1 w-full sm:w-auto justify-center cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>لغو نوبت</span>
+                          </button>
+                        )}
+
+                        <button
+                          id={`btn-delete-${b.id}`}
+                          onClick={() => deleteBooking(b.id)}
+                          className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+                          aria-label="حذف نوبت"
+                          title="حذف نوبت"
+                        >
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
-                    )}
+
+                    </div>
+
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </>
-      )}
 
-      {subTab === "waiting" && (
-        <div className="space-y-5">
-          {canWriteBookings && (
-            <form onSubmit={handleAddWaitingList} className="grid grid-cols-1 sm:grid-cols-6 gap-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 text-xs">
-              <input
-                type="text"
-                required
-                value={wlName}
-                onChange={(e) => setWlName(e.target.value)}
-                placeholder="نام متقاضی"
-                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-              />
-              <input
-                type="tel"
-                required
-                dir="ltr"
-                value={wlPhone}
-                onChange={(e) => setWlPhone(e.target.value)}
-                placeholder="0912..."
-                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 font-mono text-left"
-              />
-              <select
-                value={wlServiceId}
-                onChange={(e) => setWlServiceId(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-              >
-                {services.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                required
-                value={wlDate}
-                onChange={(e) => setWlDate(e.target.value)}
-                placeholder="تاریخ (1405/04/20)"
-                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-              />
-              <select
-                value={wlPriority}
-                onChange={(e) => setWlPriority(e.target.value as "normal" | "urgent")}
-                className="px-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-              >
-                <option value="normal">اولویت عادی</option>
-                <option value="urgent">فوری / کنسلی</option>
-              </select>
-              <button type="submit" className="px-4 py-2 rounded-xl bg-teal-700 text-white font-extrabold flex items-center justify-center gap-1">
-                <Plus className="w-4 h-4" />
-                <span>ثبت در صف</span>
-              </button>
-            </form>
-          )}
+                  {activeEditingId === b.id && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="border-t border-slate-100 pt-4 mt-4 text-right space-y-4"
+                      id={`edit-panel-${b.id}`}
+                    >
+                      <div className="flex items-center gap-2 text-teal-600 font-extrabold text-xs">
+                        <Edit3 className="w-4 h-4" />
+                        <span>ویرایش اطلاعات، تاریخ، زمان و پیام تایید مطب دنت فلو</span>
+                      </div>
 
-          <div className="space-y-2.5">
-            {waitingList.map((item) => (
-              <div key={item.id} className="p-4 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div>
-                  <span className="font-extrabold text-slate-900 dark:text-white ml-2">{item.fullName}</span>
-                  <span className="font-mono text-slate-500 ml-2" dir="ltr">{item.phone}</span>
-                  <span className="text-teal-700 dark:text-teal-400 font-bold">
-                    تاریخ مطلوب: {toPersianDigits(item.preferredDate)}
-                  </span>
-                </div>
-                {canWriteBookings && (
-                  <select
-                    value={item.status}
-                    onChange={(e) => void handleWaitingStatus(item.id, e.target.value as WaitingListEntry["status"])}
-                    className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
-                  >
-                    <option value="waiting">در انتظار تماس</option>
-                    <option value="contacted">تماس گرفته شد</option>
-                    <option value="converted">تبدیل به نوبت قطعی</option>
-                    <option value="closed">بسته‌شده</option>
-                  </select>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                        <div className="space-y-1">
+                          <label className="text-slate-500 font-bold block">تاریخ تایید شده نهایی:</label>
+                          <JalaliDatePicker
+                            value={editDate}
+                            onChange={(val) => setEditDate(val)}
+                            placeholder="مثال: ۱۴۰۵/۰۴/۱۸"
+                            disablePastDates={false}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-slate-500 font-bold block">زمان/شیفت حضور مراجع:</label>
+                          <select
+                            value={editTimeSlot}
+                            onChange={(e) => setEditTimeSlot(e.target.value as "morning" | "afternoon")}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500 bg-white font-extrabold text-slate-800"
+                          >
+                            <option value="morning">{clinicConfig?.shiftMorningName || "شیفت صبح"}</option>
+                            <option value="afternoon">{clinicConfig?.shiftAfternoonName || "شیفت عصر"}</option>
+                          </select>
+                        </div>
+                      </div>
 
-      {subTab === "operations" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-          <div className="space-y-4">
-            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">اتاق‌ها و یونیت‌های درمانی ({rooms.length})</h4>
-            {canManageOperations && (
-              <form onSubmit={handleCreateRoom} className="grid grid-cols-3 gap-2 bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                <input
-                  type="text"
-                  required
-                  value={roomName}
-                  onChange={(e) => setRoomName(e.target.value)}
-                  placeholder="نام اتاق / یونیت"
-                  className="px-3 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-                />
-                <input
-                  type="text"
-                  required
-                  value={roomUnitNumber}
-                  onChange={(e) => setRoomUnitNumber(e.target.value)}
-                  placeholder="شماره یونیت (U-4)"
-                  className="px-3 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-                />
-                <button type="submit" className="px-3 py-2 rounded-lg bg-teal-700 text-white font-extrabold">
-                  افزودن یونیت
-                </button>
-              </form>
-            )}
-            <div className="space-y-2">
-              {rooms.map((r) => (
-                <div key={r.id} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                  <div>
-                    <span className="font-extrabold">{r.name}</span>
-                    <span className="font-mono text-slate-400 mr-2">({r.unitNumber})</span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">
-                    {r.status === "available" ? "آماده بهره‌برداری" : r.status === "occupied" ? "در حال درمان" : "در تعمیر"}
-                  </span>
-                </div>
+                      <div className="space-y-1 text-xs">
+                        <label className="text-slate-500 font-bold block">توضیحات مطب، ساعت حضور بیمار و توصیه‌های پزشک (پاسخ اختصاصی به بیمار):</label>
+                        <textarea
+                          value={editAdminComment}
+                          onChange={(e) => setEditAdminComment(e.target.value)}
+                          placeholder="مثال: نوبت شما برای ساعت ۱۱:۳۰ تایید شد. لطفاً یک ربع قبل از زمان مقرر با مدارک پزشکی خود تشریف بیاورید."
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500 bg-white resize-none text-slate-700 font-semibold"
+                          rows={2.5}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 justify-end text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setActiveEditingId(null)}
+                          className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-bold cursor-pointer transition-colors"
+                        >
+                          انصراف
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateBookingDetails(b.id, {
+                              date: editDate,
+                              timeSlot: editTimeSlot,
+                              adminComment: editAdminComment
+                            });
+                            setActiveEditingId(null);
+                          }}
+                          className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-extrabold cursor-pointer transition-colors shadow-md shadow-slate-800/10"
+                        >
+                          فقط ذخیره تغییرات
+                        </button>
+                        {b.status !== "approved" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateBookingDetails(b.id, {
+                                date: editDate,
+                                timeSlot: editTimeSlot,
+                                adminComment: editAdminComment
+                              });
+                              updateBookingStatus(b.id, "approved");
+                              setActiveEditingId(null);
+                            }}
+                            className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold cursor-pointer transition-colors flex items-center gap-1 shadow-md shadow-teal-600/10"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>ثبت تغییرات و تایید نهایی نوبت (ارسال ایمیل)</span>
+                          </button>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {activeEmailId === b.id && b.email && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="border-t border-slate-100 pt-4 mt-4 text-right space-y-4"
+                      id={`email-panel-${b.id}`}
+                    >
+                      <div className="flex items-center gap-2 text-blue-600 font-extrabold text-xs">
+                        <Mail className="w-4 h-4" />
+                        <span>ارسال ایمیل مستقیم به بیمار (فاکتور، نسخه، اطلاع‌رسانی)</span>
+                      </div>
+
+                      <div className="space-y-1 text-xs">
+                        <label className="text-slate-500 font-bold block">موضوع ایمیل:</label>
+                        <input
+                          type="text"
+                          value={emailSubject}
+                          onChange={(e) => setEmailSubject(e.target.value)}
+                          placeholder="مثال: فاکتور هزینه درمان - دنت فلو"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500 bg-white text-slate-800 font-bold"
+                        />
+                      </div>
+
+                      <div className="space-y-1 text-xs">
+                        <label className="text-slate-500 font-bold block">متن ایمیل:</label>
+                        <textarea
+                          value={emailBody}
+                          onChange={(e) => setEmailBody(e.target.value)}
+                          placeholder="متن پیام خود را بنویسید..."
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500 bg-white resize-none text-slate-700 font-semibold"
+                          rows={4}
+                        />
+                      </div>
+
+                      <div className="flex gap-2 justify-end text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveEmailId(null);
+                            setEmailSubject("");
+                            setEmailBody("");
+                          }}
+                          className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-bold cursor-pointer transition-colors"
+                        >
+                          انصراف
+                        </button>
+                        <button
+                          type="button"
+                          disabled={emailSending || !emailSubject || !emailBody}
+                          onClick={() => sendCustomEmail(b)}
+                          className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold cursor-pointer transition-colors flex items-center gap-1 shadow-md shadow-blue-600/10 disabled:opacity-50"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>{emailSending ? "در حال ارسال..." : "ارسال پیام"}</span>
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </motion.div>
               ))}
-            </div>
+            </AnimatePresence>
           </div>
-
-          <div className="space-y-4">
-            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">برنامه هفتگی شیفت پزشکان ({schedules.length})</h4>
-            {canManageOperations && (
-              <form onSubmit={handleCreateSchedule} className="grid grid-cols-4 gap-2 bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                <select
-                  value={schDoctorId}
-                  onChange={(e) => setSchDoctorId(e.target.value)}
-                  className="col-span-2 px-2.5 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-                >
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.fullName}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={schDay}
-                  onChange={(e) => setSchDay(e.target.value)}
-                  className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-                >
-                  {WEEK_DAYS.map((day, idx) => (
-                    <option key={idx} value={idx}>
-                      {day}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={schShift}
-                  onChange={(e) => setSchShift(e.target.value as "morning" | "afternoon")}
-                  className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700"
-                >
-                  <option value="morning">صبح</option>
-                  <option value="afternoon">عصر</option>
-                </select>
-                <input
-                  type="text"
-                  value={schStart}
-                  onChange={(e) => setSchStart(e.target.value)}
-                  placeholder="09:00"
-                  className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 font-mono"
-                />
-                <input
-                  type="text"
-                  value={schEnd}
-                  onChange={(e) => setSchEnd(e.target.value)}
-                  placeholder="13:00"
-                  className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-700 font-mono"
-                />
-                <button type="submit" className="col-span-2 px-3 py-2 rounded-lg bg-teal-700 text-white font-extrabold">
-                  ثبت شیفت پزشک
-                </button>
-              </form>
-            )}
-            <div className="space-y-2 max-h-60 overflow-y-auto">
-              {schedules.map((s) => (
-                <div key={s.id} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                  <div>
-                    <span className="font-extrabold">{s.staffName}</span>
-                    <span className="text-slate-500 mr-2">
-                      {WEEK_DAYS[s.dayOfWeek] || s.dayOfWeek} ({s.shift === "morning" ? "صبح" : "عصر"})
-                    </span>
-                  </div>
-                  <span className="font-mono text-teal-700 dark:text-teal-400">
-                    {s.startTime} - {s.endTime}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => void handleConfirmDelete()}
-        title="حذف نوبت"
-        message={`آیا از حذف دائمی نوبت «${deleteTarget?.fullName || ""}» با کد ${deleteTarget?.id || ""} اطمینان دارید؟`}
-        confirmLabel="حذف نوبت"
-        loading={busyId === deleteTarget?.id}
-      />
+        )}
+      </div>
     </div>
   );
 }

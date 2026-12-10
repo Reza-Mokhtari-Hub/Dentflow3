@@ -1,168 +1,195 @@
-import React, { useState, useRef } from "react";
-import { MoveHorizontal, Calendar } from "lucide-react";
-import type { SmileCase } from "../types/clinic";
-import ImageWithFallback from "./ui/ImageWithFallback";
+import React, { useState, useEffect, useRef } from "react";
+import { Sliders, Check, ArrowLeft } from "lucide-react";
+import { smileCases as defaultSmileCases } from "../data";
 
 interface GallerySectionProps {
-  cases: SmileCase[];
-  scrollToSection: (id: string) => void;
+  smileCases?: any[];
 }
 
-export default function GallerySection({ cases, scrollToSection }: GallerySectionProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [sliderPos, setSliderPos] = useState(50);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const currentCase = cases[activeIndex] || cases[0];
+export default function GallerySection({ smileCases: propSmileCases }: GallerySectionProps) {
+  const activeSmileCases = propSmileCases && propSmileCases.length > 0 ? propSmileCases : defaultSmileCases;
+  const [selectedCase, setSelectedCase] = useState(activeSmileCases[0]);
+  const [sliderPosition, setSliderPosition] = useState(50); // percentage of before/after split
+  const [isDragging, setIsDragging] = useState(false);
+  const sliderRef = useRef<HTMLDivElement>(null);
 
-  const updateFromClientX = (clientX: number) => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const x = Math.min(rect.width, Math.max(0, clientX - rect.left));
-    setSliderPos(Math.round((x / rect.width) * 100));
+  // Synchronize selectedCase when dynamic activeSmileCases array changes (e.g. loaded from server)
+  useEffect(() => {
+    if (activeSmileCases && activeSmileCases.length > 0) {
+      const found = activeSmileCases.find(c => c.id === selectedCase?.id) || activeSmileCases[0];
+      setSelectedCase(found);
+    }
+  }, [activeSmileCases]);
+
+  const handleSliderMove = (clientX: number) => {
+    if (!sliderRef.current) return;
+    const rect = sliderRef.current.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const percentage = Math.max(0, Math.min(100, (x / rect.width) * 100));
+    setSliderPosition(percentage);
   };
 
-  if (!currentCase) return null;
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isDragging) return;
+    handleSliderMove(e.touches[0].clientX);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging) return;
+    handleSliderMove(e.clientX);
+  };
+
+  useEffect(() => {
+    const handleMouseUp = () => setIsDragging(false);
+    if (isDragging) {
+      window.addEventListener("mouseup", handleMouseUp);
+      window.addEventListener("touchend", handleMouseUp);
+    }
+    return () => {
+      window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("touchend", handleMouseUp);
+    };
+  }, [isDragging]);
+
+  if (!selectedCase) return null;
 
   return (
-    <section
-      id="gallery"
-      className="py-16 sm:py-24 border-b border-slate-200/70 dark:border-slate-800/80"
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 text-right">
-          <div className="space-y-2 max-w-2xl">
-            <span className="text-xs font-extrabold text-teal-700 dark:text-teal-400">
-              نمونه‌کارهای بالینی
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              گالری مقایسه مراحل قبل و بعد درمان‌های لبخند
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              اسلایدر را به چپ و راست بکشید (یا از کلیدهای جهت‌نما استفاده کنید) تا تفاوت مراحل پیش و پس از
-              درمان را در نمونه‌های آموزشی کلینیک مقایسه نمایید.
-            </p>
-          </div>
+    <section id="gallery" className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+      
+      <div className="text-center max-w-3xl mx-auto space-y-4 mb-16" id="gallery-header">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-600 text-xs font-bold border border-teal-100" id="gallery-badge">
+          <span>دیدن قبل و بعد تفاوت را آشکار می‌کند</span>
+        </div>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight" id="gallery-title">معجزه طراحی لبخند در کلینیک دنت فلو</h2>
+        <p className="text-slate-500 text-sm sm:text-base leading-relaxed font-semibold" id="gallery-desc">
+          با موس یا لمس دست، اسلایدر وسط تصویر زیر را به چپ و راست حرکت دهید تا تفاوت فوق‌العاده کیفیت کار قبل و بعد از درمان بیماران ما را به وضوح مقایسه کنید.
+        </p>
+      </div>
 
+      {/* Clinical category selector */}
+      <div className="flex flex-wrap items-center justify-center gap-3 mb-10" id="gallery-filters">
+        {activeSmileCases.map((smileCase) => (
           <button
-            type="button"
-            onClick={() => scrollToSection("booking")}
-            className="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 self-start md:self-auto"
+            key={smileCase.id}
+            id={`btn-case-${smileCase.id}`}
+            onClick={() => {
+              setSelectedCase(smileCase);
+              setSliderPosition(50);
+            }}
+            className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-300 cursor-pointer ${
+              selectedCase?.id === smileCase.id 
+                ? "bg-teal-600 text-white shadow-md shadow-teal-600/15" 
+                : "bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-950 border border-slate-200"
+            }`}
           >
-            <Calendar className="w-4 h-4" />
-            <span>مشاوره اصلاح طرح لبخند</span>
+            {smileCase.title.split(" با ")[1] || smileCase.title}
           </button>
-        </div>
+        ))}
+      </div>
 
-        {/* Case Selector Tabs */}
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="نمونه‌کارهای طراحی لبخند">
-          {cases.map((c, idx) => (
-            <button
-              key={c.id}
-              type="button"
-              role="tab"
-              aria-selected={activeIndex === idx}
-              onClick={() => {
-                setActiveIndex(idx);
-                setSliderPos(50);
-              }}
-              className={`px-4 py-2.5 rounded-xl text-xs font-extrabold border transition-colors ${
-                activeIndex === idx
-                  ? "bg-teal-700 text-white border-teal-700"
-                  : "bg-white dark:bg-[#121c20] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-teal-600"
-              }`}
-            >
-              {c.title}
-            </button>
-          ))}
-        </div>
+      {/* Master Double Bento Grid for Gallery Showcase */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch" id="gallery-showcase">
+        
+        {/* Card A: Interactive comparison image frame (Spans 8 Columns) */}
+        <div 
+          className="lg:col-span-8 bg-white border border-white p-4 rounded-[32px] shadow-xl shadow-teal-950/5 flex flex-col justify-center min-h-[350px]"
+          id="slider-col"
+        >
+          <div 
+            ref={sliderRef}
+            className="relative w-full aspect-video rounded-2xl overflow-hidden shadow-lg select-none cursor-ew-resize border border-slate-100"
+            onMouseMove={handleMouseMove}
+            onTouchMove={handleTouchMove}
+            onMouseDown={() => setIsDragging(true)}
+            onTouchStart={() => setIsDragging(true)}
+            id="interactive-slider-frame"
+          >
+            {/* AFTER image (Full background) */}
+            <img 
+              src={selectedCase.afterUrl} 
+              alt="بعد از درمان دندانپزشکی" 
+              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+              style={selectedCase.afterFilter ? { filter: selectedCase.afterFilter } : undefined}
+              id="img-after"
+              referrerPolicy="no-referrer"
+            />
+            
+            {/* Visual Label After */}
+            <div className="absolute bottom-4 left-4 z-20 bg-teal-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm" id="badge-after">بعد از درمان</div>
 
-        {/* Comparison Viewport + Details */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          <div className="lg:col-span-8">
-            <div
-              ref={containerRef}
-              dir="ltr"
-              onMouseMove={(e) => {
-                if (e.buttons === 1) updateFromClientX(e.clientX);
-              }}
-              onTouchMove={(e) => {
-                if (e.touches[0]) updateFromClientX(e.touches[0].clientX);
-              }}
-              className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 select-none"
+            {/* BEFORE image (Left clipping side) */}
+            <div 
+              className="absolute inset-0 w-full h-full overflow-hidden"
+              style={{ clipPath: `polygon(0 0, ${sliderPosition}% 0, ${sliderPosition}% 100%, 0 100%)` }}
+              id="img-before-wrapper"
             >
-              {/* After Image (Full background) */}
-              <ImageWithFallback
-                src={currentCase.afterUrl}
-                alt={`تصویر بعد از درمان - ${currentCase.title}`}
+              <img 
+                src={selectedCase.beforeUrl} 
+                alt="قبل از درمان دندانپزشکی" 
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                style={selectedCase.beforeFilter ? { filter: selectedCase.beforeFilter } : undefined}
+                id="img-before"
+                referrerPolicy="no-referrer"
               />
-
-              {/* Before Image (Clipped) */}
-              <div
-                className="absolute inset-0 overflow-hidden pointer-events-none"
-                style={{ width: `${sliderPos}%` }}
-              >
-                <ImageWithFallback
-                  src={currentCase.beforeUrl}
-                  alt={`تصویر قبل از درمان - ${currentCase.title}`}
-                  className="absolute inset-0 w-full h-full object-cover max-w-none"
-                  style={{
-                    width: containerRef.current ? `${containerRef.current.clientWidth}px` : "100%",
-                  }}
-                />
-              </div>
-
-              {/* Divider Line & Handle */}
-              <div
-                className="absolute top-0 bottom-0 w-0.5 bg-white shadow pointer-events-none"
-                style={{ left: `${sliderPos}%` }}
-              >
-                <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-white text-teal-700 border-2 border-teal-700 shadow-lg flex items-center justify-center">
-                  <MoveHorizontal className="w-4 h-4" />
-                </div>
-              </div>
-
-              {/* Accessible Range Overlay */}
-              <input
-                type="range"
-                min={5}
-                max={95}
-                value={sliderPos}
-                aria-label="اسلایدر مقایسه قبل و بعد درمان"
-                onChange={(e) => setSliderPos(Number(e.target.value))}
-                className="before-after-slider absolute inset-0 w-full h-full opacity-0 z-10"
-              />
-
-              {/* Labels */}
-              <span className="absolute bottom-3 left-3 bg-slate-950/75 text-white text-[11px] font-bold px-2.5 py-1 rounded-md pointer-events-none">
-                قبل از درمان
-              </span>
-              <span className="absolute bottom-3 right-3 bg-teal-700/90 text-white text-[11px] font-bold px-2.5 py-1 rounded-md pointer-events-none">
-                بعد از درمان
-              </span>
             </div>
-          </div>
 
-          <div className="lg:col-span-4 bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-right space-y-4">
-            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {currentCase.title}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              {currentCase.description}
-            </p>
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500 dark:text-slate-400 font-bold">نسبت مقایسه</span>
-                <span className="font-mono font-extrabold text-teal-700 dark:text-teal-400 tabular-nums">
-                  {sliderPos}% / {100 - sliderPos}%
-                </span>
+            {/* Visual Label Before */}
+            <div className="absolute bottom-4 right-4 z-20 bg-slate-900/80 backdrop-blur-sm text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm" id="badge-before">قبل از درمان</div>
+
+            {/* Drag Handle Bar */}
+            <div 
+              className="absolute top-0 bottom-0 w-1 bg-white shadow-2xl cursor-ew-resize z-30"
+              style={{ left: `${sliderPosition}%`, transform: 'translateX(-50%)' }}
+              id="drag-bar"
+            >
+              {/* Circular Button center */}
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 bg-white rounded-full shadow-lg border border-slate-200 flex items-center justify-center text-teal-600 hover:text-teal-700 transition-colors" id="drag-handle-circle">
+                <Sliders className="w-5 h-5 rotate-90" />
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                نمونه بصری آموزشی برای معرفی روند درمان؛ مستندات بالینی بیماران تنها با رضایت کتبی ثبت می‌شوند.
-              </p>
             </div>
           </div>
         </div>
+
+        {/* Card B: Case details and reservation bridge (Spans 4 Columns) */}
+        <div 
+          className="lg:col-span-4 bg-white/80 backdrop-blur-md border border-white/60 p-8 rounded-[32px] shadow-xl shadow-teal-950/5 flex flex-col justify-between text-right"
+          id="case-details-col"
+        >
+          <div className="space-y-4">
+            <span className="inline-block text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-md border border-teal-100" id="case-category">
+              دسته: {selectedCase.category === "laminate" ? "لمینت سرامیکی" : selectedCase.category === "composite" ? "ونیر کامپوزیت" : selectedCase.category === "ortho" ? "ارتودنسی دیجیتال" : "بلیچینگ مطبی"}
+            </span>
+            <h3 className="text-xl font-extrabold text-slate-900" id="case-title">{selectedCase.title}</h3>
+            <p className="text-slate-500 text-sm leading-relaxed font-semibold" id="case-desc">{selectedCase.description}</p>
+            
+            <div className="pt-4 border-t border-slate-100 space-y-3" id="case-features">
+              <div className="flex items-center gap-2 text-xs text-slate-600 font-bold" id="case-feat-1">
+                <Check className="w-4 h-4 text-teal-500 shrink-0" />
+                <span>تضمین ثبات رنگ کامل بدون تغییر</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-600 font-bold" id="case-feat-2">
+                <Check className="w-4 h-4 text-teal-500 shrink-0" />
+                <span>طراحی بر اساس زوایای طلایی فک و چهره</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-600 font-bold" id="case-feat-3">
+                <Check className="w-4 h-4 text-teal-500 shrink-0" />
+                <span>قابلیت لمس طبیعی و تمیزپذیری آسان</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-6 border-t border-slate-100" id="case-action">
+            <a 
+              id="btn-case-booking"
+              href="#booking" 
+              className="inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-teal-600 hover:text-teal-700"
+            >
+              مشاوره تخصصی و رزرو نوبت مشابه
+              <ArrowLeft className="w-4 h-4" />
+            </a>
+          </div>
+        </div>
+
       </div>
     </section>
   );

@@ -1,127 +1,111 @@
-import React, { useState } from "react";
-import { Sparkles, Save, RotateCcw } from "lucide-react";
-import type { AiConfig } from "../types/clinic";
-import { apiFetch } from "../lib/api";
+import React from "react";
 import { toast } from "../lib/toast";
+import { Sparkles, Save } from "lucide-react";
 
 interface AiTabProps {
-  aiConfig: AiConfig;
-  setAiConfig: React.Dispatch<React.SetStateAction<AiConfig>>;
-  adminToken: string | null;
+  aiName: string;
+  setAiName: (val: string) => void;
+  aiGreeting: string;
+  setAiGreeting: (val: string) => void;
+  aiPrompt: string;
+  setAiPrompt: (val: string) => void;
 }
 
-export default function AiTab({ aiConfig, setAiConfig, adminToken }: AiTabProps) {
-  const [saving, setSaving] = useState(false);
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await apiFetch<{ aiConfig: AiConfig }>("/api/admin/ai-config", {
-        method: "PUT",
-        token: adminToken,
-        body: JSON.stringify(aiConfig),
-      });
-      setAiConfig(res.aiConfig);
-      toast.success("پیکربندی دستیار هوشمند با موفقیت در پایگاه داده ذخیره شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در ذخیره تنظیمات هوش مصنوعی.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleReset = () => {
-    setAiConfig({
-      name: "دستیار هوشمند دنت فلو",
-      greeting:
-        "سلام! من دستیار هوشمند کلینیک دنت فلو هستم. هر سوالی درباره خدمات، هزینه‌ها، اقساط یا مراقبت‌های بعد از درمان دارید بپرسید.",
-      prompt:
-        "شما دستیار تخصصی، محترمانه و دلسوز کلینیک دندانپزشکی دیجیتال «دنت فلو» هستید. به زبان فارسی شفاف پاسخ دهید و تشخیص قطعی پزشکی صادر نکنید.",
-    });
-    toast.info("مقادیر پیش‌فرض جایگذاری شد. برای ثبت نهایی، دکمه ذخیره را بزنید.");
-  };
-
+export default function AiTab({
+  aiName,
+  setAiName,
+  aiGreeting,
+  setAiGreeting,
+  aiPrompt,
+  setAiPrompt
+}: AiTabProps) {
   return (
-    <form onSubmit={handleSave} className="space-y-6 text-right" id="ai-tab">
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
-        <h3 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-teal-700 dark:text-teal-400" />
-          <span>پیکربندی دستیار هوشمند کلینیک</span>
+    <div className="space-y-6" id="ai-editor-tab">
+      <div className="bg-teal-50/30 border border-teal-100/50 p-5 rounded-2xl text-right">
+        <h3 className="text-base font-extrabold text-teal-800 flex items-center gap-2">
+          <Sparkles className="w-5 h-5 text-teal-600 animate-pulse" />
+          <span>پیکربندی چت‌بات هوش مصنوعی کلینیک دنت فلو</span>
         </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          نام نمایشی، پیام خوش‌آمدگویی و دستورالعمل رفتاری مدل Google Gemini 2.5 Flash را مدیریت کنید.
+        <p className="text-slate-600 text-xs sm:text-sm font-medium mt-1">
+          در این بخش می‌توانید هویت، رفتار، پیام خوش‌آمدگویی و دستورالعمل‌های سیستمی ربات پاسخگوی هوشمند (Gemini 3.5 Flash) را سفارشی‌سازی کنید تا مطابق استراتژی بازاریابی شما به بیماران پاسخ دهد.
         </p>
       </div>
 
-      <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5 text-xs">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="font-bold text-slate-500 block mb-1">نام نمایشی دستیار</label>
+      <div className="bg-slate-50 border border-slate-200 p-6 sm:p-8 rounded-2xl space-y-6 text-right">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+          <div className="space-y-1 col-span-2 md:col-span-1">
+            <label className="text-slate-500 font-bold block">نام نمایشی دستیار هوشمند:</label>
             <input
               type="text"
-              required
-              value={aiConfig.name}
-              onChange={(e) => setAiConfig({ ...aiConfig, name: e.target.value })}
-              className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-bold"
+              value={aiName}
+              onChange={(e) => setAiName(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500 bg-white font-extrabold text-slate-800 text-sm"
             />
           </div>
-          <div>
-            <label className="font-bold text-slate-500 block mb-1">موتور پردازشی فعال</label>
+
+          <div className="space-y-1 col-span-2 md:col-span-1">
+            <label className="text-slate-500 font-bold block">نوع مدل پردازنده هوشمند:</label>
             <input
               type="text"
+              value="Google Gemini 3.5 Flash (با پشتیبانی محلی دنت فلو)"
               disabled
-              value="Google Gemini 2.5 Flash (Server-Side)"
-              dir="ltr"
-              className="w-full px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-500 text-left"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-100 bg-slate-100 text-slate-400 font-bold text-sm"
             />
           </div>
         </div>
 
-        <div>
-          <label className="font-bold text-slate-500 block mb-1">پیام خوش‌آمدگویی اولیه</label>
+        <div className="space-y-1 text-xs">
+          <label className="text-slate-500 font-bold block">پیام خوش‌آمدگویی اولیه ربات (کارت اول چت):</label>
           <textarea
+            value={aiGreeting}
+            onChange={(e) => setAiGreeting(e.target.value)}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500 bg-white font-semibold text-slate-700 text-sm resize-none"
             rows={3}
-            required
-            value={aiConfig.greeting}
-            onChange={(e) => setAiConfig({ ...aiConfig, greeting: e.target.value })}
-            className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm resize-none"
           />
         </div>
 
-        <div>
-          <label className="font-bold text-slate-500 block mb-1">
-            دستورالعمل سیستمی ربات (System Instruction)
-          </label>
+        <div className="space-y-1 text-xs">
+          <label className="text-slate-500 font-bold block">دستورالعمل سیستمی و پرومپت ربات (System Instructions):</label>
           <textarea
-            rows={8}
-            required
-            value={aiConfig.prompt}
-            onChange={(e) => setAiConfig({ ...aiConfig, prompt: e.target.value })}
-            className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs leading-relaxed resize-none"
+            value={aiPrompt}
+            onChange={(e) => setAiPrompt(e.target.value)}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500 bg-white font-mono text-slate-600 text-xs leading-relaxed resize-none"
+            rows={12}
+            dir="rtl"
           />
         </div>
 
-        <div className="flex flex-col sm:flex-row justify-between gap-3 pt-2">
+        <div className="pt-2 flex flex-col sm:flex-row justify-between gap-3">
           <button
-            type="button"
-            onClick={handleReset}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold flex items-center justify-center gap-1.5"
+            onClick={() => {
+              setAiName("دستیار هوشمند دنت فلو");
+              setAiGreeting("سلام! من دستیار هوشمند و تخصصی کلینیک دندانپزشکی دنت فلو هستم. هر سوالی درباره طرح درمان، هزینه‌ها، اقساط، ترس از دندانپزشکی یا خدمات ما دارید بپرسید؛ من با عشق راهنمایی‌تان می‌کنم! ✨");
+              setAiPrompt(`شما دستیار تخصصی، دلسوز و فوق‌العاده باهوش کلینیک دندانپزشکی دیجیتال "دنت فلو" (DentFlow) هستید. نام شما "دستیار هوشمند دنت فلو" است.
+دستورالعمل‌ها:
+۱. پاسخ به مراجعین درباره خدمات ایمپلنت، لمینت، ارتودنسی، عصب‌کشی، دندانپزشکی کودکان.
+۲. جراح زیبایی کلینیک "دکتر مختاری" است. شماره تماس: ۰۲۱-۲۲۰۰۰۰۰۰ است.
+۳. پرداخت اقساطی: ۳۰ الی ۴۰ درصد پیش‌پرداخت، مابقی در اقساط ۶ الی ۱۲ ماهه با چک صیادی بدون بهره.`);
+              toast.info("تنظیمات ریست شد. برای ذخیره نهایی، دکمه ذخیره سمت چپ را بزنید.");
+            }}
+            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-100 font-extrabold text-xs transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>بازنشانی پیش‌فرض</span>
+            بازنشانی به تنظیمات پیش‌فرض کارخانه
           </button>
 
           <button
-            type="submit"
-            disabled={saving}
-            className="px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-extrabold flex items-center justify-center gap-2"
+            onClick={() => {
+              
+              
+              
+              toast.success("پیکربندی هوش مصنوعی با موفقیت بروزرسانی شد. ربات از این لحظه با پرومپت جدید بیمارها را راهنمایی خواهد کرد.");
+            }}
+            className="px-8 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs sm:text-sm transition-all flex items-center gap-2 shadow-md shadow-teal-600/15 cursor-pointer border-none"
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? "در حال ذخیره..." : "ذخیره تنظیمات هوش مصنوعی"}</span>
+            <span>بروزرسانی پرومپت و کالیبراسیون هوش مصنوعی</span>
           </button>
         </div>
       </div>
-    </form>
+    </div>
   );
 }

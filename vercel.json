@@ -5,18 +5,6 @@
       "destination": "/api/index.ts"
     },
     {
-      "source": "/uploads/(.*)",
-      "destination": "/api/index.ts"
-    },
-    {
-      "source": "/sitemap.xml",
-      "destination": "/api/index.ts"
-    },
-    {
-      "source": "/robots.txt",
-      "destination": "/api/index.ts"
-    },
-    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

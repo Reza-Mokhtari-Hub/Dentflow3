@@ -171,11 +171,11 @@ export const smileCases: SmileCase[] = [
   },
   {
     id: 3,
-    title: "ارتودنسی ثابت و مرتب‌سازی قوس فکی (نمونه آموزشی)",
+    title: "ارتودنسی نامرئی دندان‌های فک بالا و پایین",
     category: "ortho",
     beforeUrl: "/images/ortho-before.jpg",
     afterUrl: "/images/ortho-after.jpg",
-    description: "نمونه آموزشی اصلاح شلوغی و نامنظمی قوس دندانی با درمان ارتودنسی ثابت و براکت‌های ارتودنسی برای رسیدن به تراز استاندارد اکلوژن."
+    description: "درمان شلوغی دندان‌ها با الاینرهای شفاف اختصاصی در مدت زمان کوتاه ۱۱ ماه بدون نیاز به براکت‌های فلزی."
   },
   {
     id: 4,
@@ -258,7 +258,7 @@ export const blogPosts: BlogPost[] = [
     category: "ایمپلنت",
     date: "۱۴ تیر ۱۴۰۵",
     readTime: "مطالعه ۵ دقیقه",
-    imageUrl: "/images/service-cosmetic-implant.jpg",
+    imageUrl: "/images/blog-implant.svg",
     content: `<h2>راهنمای جامع مراقبت‌های پس از جراحی ایمپلنت دندان</h2>
 <p>کاشت ایمپلنت دندان یکی از بهترین و ماندگارترین روش‌ها برای جایگزین کردن دندان‌های از دست رفته است. با این حال، موفقیت نهایی این درمان به شدت به <strong>مراقبت‌های پس از جراحی</strong> در هفته‌های اول وابسته است. فرآیند جوش خوردن فیکسچر (پایه ایمپلنت) به استخوان فک که به آن <em>اسئواینتگریشن</em> می‌گویند، نیازمند یک محیط آرام و بدون فشار است.</p>
 <p>در ادامه به بررسی مهم‌ترین نکات طلایی مراقبت‌های بعد از ایمپلنت می‌پردازیم:</p>
@@ -292,7 +292,7 @@ export const blogPosts: BlogPost[] = [
     category: "زیبایی",
     date: "۱۰ تیر ۱۴۰۵",
     readTime: "مطالعه ۷ دقیقه",
-    imageUrl: "/images/laminate-after.jpg",
+    imageUrl: "/images/blog-laminate.svg",
     content: `<h2>راهنمای مقایسه: لمینت سرامیکی در برابر کامپوزیت ونیر</h2>
 <p>داشتن لبخندی درخشان و هماهنگ، نقش بسزایی در اعتماد به نفس و زیبایی چهره دارد. امروزه دو روش محبوب برای اصلاح طرح لبخند وجود دارد: <strong>لمینت سرامیکی (Porcelain Veneers)</strong> و <strong>کامپوزیت ونیر (Composite Veneers)</strong>. هر دو روش عیوب دندانی مانند بدرنگی، فاصله بین دندان‌ها، ترک‌ها و نامنظمی‌های جزیی را برطرف می‌کنند، اما تفاوت‌های ساختاری عمیقی دارند.</p>
 <p>در این مقاله تخصصی به مقایسه همه‌جانبه این دو درمان پرطرفدار می‌پردازیم:</p>
@@ -357,7 +357,7 @@ export const blogPosts: BlogPost[] = [
     category: "سلامت دهان",
     date: "۰۵ تیر ۱۴۰۵",
     readTime: "مطالعه ۴ دقیقه",
-    imageUrl: "/images/bleaching-after.jpg",
+    imageUrl: "/images/blog-halitosis.svg",
     content: `<h2>راهنمای علمی ریشه‌یابی و درمان بوی بد دهان (هالیتوزیس)</h2>
 <p>بوی بد دهان یا <strong>هالیتوزیس (Halitosis)</strong> یکی از مشکلات شایع اجتماعی و بهداشتی است که می‌تواند اعتماد به نفس افراد را در روابط روزمره به شدت تحت تاثیر قرار دهد. بسیاری از افراد تصور می‌کنند بوی بد دهان صرفاً ناشی از عدم رعایت بهداشت یا خوردن غذاهای بودار است، اما حقیقت علمی این است که این مشکل دلایل پنهان و بسیار متنوعی دارد.</p>
 <p>در این مقاله به بررسی علت‌های پنهان بوی دهان و راه‌حل‌های قطعی و علمی برای درمان همیشگی آن می‌پردازیم:</p>
@@ -390,52 +390,4 @@ export const stats = [
   { value: "+۵,۰۰۰", label: "لبخند موفق و رضایت‌بخش", icon: "Smile" },
   { value: "۱۰۰٪", label: "تجهیزات مدرن دیجیتالی", icon: "Zap" },
   { value: "سوئیسی/آمریکایی", label: "برترین متریال مصرفی", icon: "HeartHandshake" }
-];
-
-export const defaultDoctorsList = [
-  {
-    id: "doc-mokhtari",
-    fullName: "دکتر رضا مختاری",
-    roleTitle: "جراح دندانپزشک و مسئول بخش ایمپلنت و زیبایی",
-    specialties: ["ایمپلنت دیجیتال", "اصلاح طرح لبخند", "جراحی دهان"],
-    bio: "مسئول فنی و جراح اصلی کلینیک دنت فلو با تمرکز بر کاشت ایمپلنت با گاید دیجیتال، بازسازی تمام‌فک و طراحی لبخند سرامیکی محافظه‌کارانه.",
-    avatarUrl: "/images/dental-team-illustration.svg",
-    branchIds: ["branch-main"],
-    serviceIds: ["implant", "veneer", "surgery"],
-    active: true,
-  },
-  {
-    id: "doc-farahani",
-    fullName: "دکتر مهسا فراهانی",
-    roleTitle: "مسئول بخش ارتودنسی نامرئی و ناهنجاری‌های فکی",
-    specialties: ["ارتودنسی نامرئی", "ارتودنسی ثابت سرامیکی", "ارتودنسی پیشگیری کودکان"],
-    bio: "تمرکز بالینی بر درمان شلوغی و نامنظمی دندانی با الاینرهای شفاف دیجیتال و اصلاح الگوی رشدی فک در نوجوانان.",
-    avatarUrl: "/images/dental-team-illustration.svg",
-    branchIds: ["branch-main"],
-    serviceIds: ["orthodontics", "pediatric"],
-    active: true,
-  },
-  {
-    id: "doc-sharifi",
-    fullName: "دکتر آرش شریفی",
-    roleTitle: "دندانپزشک بخش درمان ریشه و ترمیمی",
-    specialties: ["درمان ریشه روتاری", "بازسازی تاج", "بلیچینگ و زیبایی"],
-    bio: "ارائه درمان‌های ریشه تک‌جلسه‌ای با اپکس لوکیتور دیجیتال و ترمیم‌های همرنگ دندان بدون درد.",
-    avatarUrl: "/images/dental-team-illustration.svg",
-    branchIds: ["branch-main"],
-    serviceIds: ["root-canal", "bleaching", "veneer"],
-    active: true,
-  },
-];
-
-export const defaultBranchesList = [
-  {
-    id: "branch-main",
-    name: "شعبه مرکزی ولیعصر",
-    address: "تهران، خیابان ولیعصر، بالاتر از پارک ساعی، پلاک ۱۲۳۴، طبقه ۴",
-    phone: "۰۲۱-۲۲۰۰۰۰۰۰",
-    workingHours: "شنبه تا چهارشنبه ۹:۰۰ الی ۲۰:۰۰ | پنج‌شنبه ۹:۰۰ الی ۱۵:۰۰",
-    coordinates: { lat: 35.7448, lng: 51.4102 },
-    active: true,
-  },
 ];

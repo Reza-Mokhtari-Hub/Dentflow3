@@ -1,496 +1,254 @@
-import React, { useEffect, useState } from "react";
-import { Shield, Lock, Download, Upload, KeyRound, Smartphone, Ban, History } from "lucide-react";
-import type {
-  ActiveSessionItem,
-  AuditLogItem,
-  LoginHistoryItem,
-  StaffMember,
-} from "../types/clinic";
-import { apiFetch } from "../lib/api";
-import { toast } from "../lib/toast";
+import React, { useState } from "react";
+import { Lock, ShieldAlert, Key, CheckSquare } from "lucide-react";
+import { motion } from "motion/react";
 
 interface SecurityTabProps {
-  currentUsername: string;
+  storedAdminUsername: string;
+  setStoredAdminUsername: (val: string) => void;
   adminToken: string | null;
-  currentStaff?: StaffMember | null;
-  canReadStaffSecurity?: boolean;
-  canWriteStaffSecurity?: boolean;
-  onCredentialsRotated: (newUsername: string, newToken: string) => void;
-  onDataRestored: () => Promise<void>;
 }
 
 export default function SecurityTab({
-  currentUsername,
+  storedAdminUsername,
+  setStoredAdminUsername,
   adminToken,
-  currentStaff,
-  canReadStaffSecurity = true,
-  canWriteStaffSecurity = true,
-  onCredentialsRotated,
-  onDataRestored,
 }: SecurityTabProps) {
-  const [form, setForm] = useState({
-    currentUsername: currentUsername || "",
-    currentPassword: "",
-    newUsername: currentUsername || "",
-    newPassword: "",
-    confirmPassword: "",
-  });
-  const [saving, setSaving] = useState(false);
-  const [backingUp, setBackingUp] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+  const [currentUsernameInput, setCurrentUsernameInput] = useState("");
+  const [currentPasswordInput, setCurrentPasswordInput] = useState("");
+  
+  const [newUsernameInput, setNewUsernameInput] = useState(storedAdminUsername);
+  const [newPasswordInput, setNewPasswordInput] = useState("");
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState("");
 
-  // MFA Setup State (uses text inputs so passwordInputs[0..2] indices remain exact for tests)
-  const [mfaEnabled, setMfaEnabled] = useState<boolean>(Boolean(currentStaff?.mfaEnabled));
-  const [mfaSecret, setMfaSecret] = useState("");
-  const [mfaUri, setMfaUri] = useState("");
-  const [mfaCode, setMfaCode] = useState("");
-  const [mfaBusy, setMfaBusy] = useState(false);
-
-  // Sessions & Audit Logs
-  const [sessions, setSessions] = useState<ActiveSessionItem[]>([]);
-  const [loginHistory, setLoginHistory] = useState<LoginHistoryItem[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
-
-  const loadSecurityTelemetry = async () => {
-    if (!canReadStaffSecurity) return;
-    try {
-      const res = await apiFetch<{
-        ok: boolean;
-        sessions: ActiveSessionItem[];
-        loginHistory: LoginHistoryItem[];
-        auditLogs: AuditLogItem[];
-      }>("/api/security/sessions", { token: adminToken });
-      setSessions(res.sessions || []);
-      setLoginHistory(res.loginHistory || []);
-      setAuditLogs(res.auditLogs || []);
-    } catch {
-      // ignore on unauthorized
-    }
-  };
-
-  useEffect(() => {
-    void loadSecurityTelemetry();
-  }, [adminToken, canReadStaffSecurity]);
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const handleUpdateCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (form.newPassword.length < 8) {
-      toast.error("رمز عبور جدید باید حداقل ۸ کاراکتر باشد.");
+
+    if (!currentUsernameInput || !currentPasswordInput) {
+      setMessage({
+        type: "error",
+        text: "لطفاً نام کاربری فعلی و کلمه عبور فعلی خود را وارد نمایید.",
+      });
       return;
     }
-    if (form.newPassword !== form.confirmPassword) {
-      toast.error("رمز عبور جدید و تکرار آن مطابقت ندارند.");
+
+    if (!newUsernameInput.trim()) {
+      setMessage({
+        type: "error",
+        text: "نام کاربری جدید نمی‌تواند خالی باشد.",
+      });
       return;
     }
-    setSaving(true);
-    try {
-      const res = await apiFetch<{ username: string; token: string }>(
-        "/api/admin/update-password",
-        {
-          method: "POST",
-          token: adminToken,
-          body: JSON.stringify({
-            currentUsername: form.currentUsername.trim(),
-            currentPassword: form.currentPassword,
-            newUsername: form.newUsername.trim(),
-            newPassword: form.newPassword,
-          }),
-        }
-      );
-      onCredentialsRotated(res.username, res.token);
-      setForm((prev) => ({
-        ...prev,
-        currentUsername: res.username,
-        currentPassword: "",
-        newUsername: res.username,
-        newPassword: "",
-        confirmPassword: "",
-      }));
-      toast.success("اطلاعات ورود مدیر با موفقیت بروزرسانی و توکن امنیتی جدید صادر شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در تغییر اطلاعات ورود.");
-    } finally {
-      setSaving(false);
-    }
-  };
 
-  const handleSetupMfa = async () => {
-    setMfaBusy(true);
+    if (!newPasswordInput) {
+      setMessage({
+        type: "error",
+        text: "کلمه عبور جدید نمی‌تواند خالی باشد.",
+      });
+      return;
+    }
+
+    if (newPasswordInput.length < 4) {
+      setMessage({
+        type: "error",
+        text: "کلمه عبور جدید باید حداقل ۴ کاراکتر باشد.",
+      });
+      return;
+    }
+
+    if (newPasswordInput !== confirmPasswordInput) {
+      setMessage({
+        type: "error",
+        text: "کلمه عبور جدید با تکرار آن مطابقت ندارد.",
+      });
+      return;
+    }
+
+    if (!adminToken) {
+      setMessage({
+        type: "error",
+        text: "برای تغییر رمز عبور باید ابتدا دوباره وارد پنل شوید.",
+      });
+      return;
+    }
+
     try {
-      const res = await apiFetch<{ secret: string; otpauthUri: string }>("/api/staff/mfa/setup", {
+      const response = await fetch("/api/admin/update-password", {
         method: "POST",
-        token: adminToken,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          currentUsername: currentUsernameInput,
+          currentPassword: currentPasswordInput,
+          newUsername: newUsernameInput,
+          newPassword: newPasswordInput,
+        }),
       });
-      setMfaSecret(res.secret);
-      setMfaUri(res.otpauthUri);
-      toast.success("کلید اختصاصی Authenticator تولید شد. کد ۶ رقمی را تایید کنید.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در آماده‌سازی MFA.");
-    } finally {
-      setMfaBusy(false);
-    }
-  };
 
-  const handleEnableMfa = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMfaBusy(true);
-    try {
-      await apiFetch("/api/staff/mfa/enable", {
-        method: "POST",
-        token: adminToken,
-        body: JSON.stringify({ code: mfaCode.trim() }),
-      });
-      setMfaEnabled(true);
-      setMfaSecret("");
-      setMfaUri("");
-      setMfaCode("");
-      toast.success("احراز هویت دومرحله‌ای (TOTP) فعال شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "کد تایید نامعتبر است.");
-    } finally {
-      setMfaBusy(false);
-    }
-  };
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        setMessage({
+          type: "error",
+          text: data.error || "تغییر کلمه عبور با خطا مواجه شد.",
+        });
+        return;
+      }
 
-  const handleDisableMfa = async () => {
-    setMfaBusy(true);
-    try {
-      await apiFetch("/api/staff/mfa/disable", {
-        method: "POST",
-        token: adminToken,
-        body: JSON.stringify({ code: mfaCode.trim() }),
-      });
-      setMfaEnabled(false);
-      setMfaCode("");
-      toast.success("احراز هویت دومرحله‌ای غیرفعال شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "برای غیرفعال‌سازی، کد ۶ رقمی معتبر وارد کنید.");
-    } finally {
-      setMfaBusy(false);
-    }
-  };
+      const cleanNewUsername = newUsernameInput.trim();
+      setStoredAdminUsername(cleanNewUsername);
+      
+      
 
-  const handleRevokeSession = async (jti: string) => {
-    try {
-      await apiFetch(`/api/security/sessions/${encodeURIComponent(jti)}/revoke`, {
-        method: "POST",
-        token: adminToken,
+      setMessage({
+        type: "success",
+        text: "گذرواژه و اطلاعات ورود به پنل با موفقیت تغییر یافت. برای ورودهای بعدی از اطلاعات جدید استفاده نمایید.",
       });
-      setSessions((prev) => prev.map((s) => (s.jti === jti ? { ...s, revoked: true } : s)));
-      toast.success("نشست کاربری لغو و مسدود شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در لغو نشست.");
-    }
-  };
 
-  const handleExportBackup = async () => {
-    setBackingUp(true);
-    try {
-      const backup = await apiFetch<Record<string, unknown>>("/api/admin/backup", {
-        token: adminToken,
+      setCurrentUsernameInput("");
+      setCurrentPasswordInput("");
+      setNewPasswordInput("");
+      setConfirmPasswordInput("");
+    } catch (error) {
+      console.error(error);
+      setMessage({
+        type: "error",
+        text: "در ارتباط با سرور خطایی رخ داد.",
       });
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `dentflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("فایل پشتیبان کلینیک با موفقیت دانلود شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در تهیه نسخه پشتیبان.");
-    } finally {
-      setBackingUp(false);
-    }
-  };
-
-  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setRestoring(true);
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      await apiFetch("/api/admin/restore", {
-        method: "POST",
-        token: adminToken,
-        body: JSON.stringify(parsed),
-      });
-      await onDataRestored();
-      toast.success("بازگردانی اطلاعات از نسخه پشتیبان انجام شد.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "فایل پشتیبان معتبر نیست یا بازگردانی ناموفق بود.");
-    } finally {
-      setRestoring(false);
-      e.target.value = "";
     }
   };
 
   return (
-    <div className="space-y-6 text-right" id="security-tab">
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
-        <h3 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-          <Shield className="w-5 h-5 text-teal-700 dark:text-teal-400" />
-          <span>امنیت حساب کاربری، تایید دومرحله‌ای و پشتیبان‌گیری</span>
+    <div className="space-y-6 text-right" id="security-management-tab" dir="rtl">
+      <div className="bg-teal-50/30 border border-teal-100/50 p-5 rounded-2xl">
+        <h3 className="text-base font-extrabold text-teal-800 flex items-center gap-2">
+          <Lock className="w-5 h-5 text-teal-600 animate-pulse" />
+          <span>تنظیمات امنیت، حفاظت و تغییر رمز عبور پنل مدیریت</span>
         </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          مدیریت رمز عبور، احراز هویت TOTP، لغو نشست‌های فعال، تاریخچه ورود و گزارش ممیزی (Audit Log).
+        <p className="text-slate-600 text-xs sm:text-sm font-medium mt-1">
+          برای حفظ محرمانگی پرونده مراجعین و نوبت‌های کلینیک، پیشنهاد می‌شود رمز عبور پیش‌فرض (admin) را به کلمه عبور اختصاصی خود تغییر دهید.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <form
-          onSubmit={handleUpdateCredentials}
-          className="lg:col-span-7 bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 text-xs"
-        >
-          <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-            <span>تغییر اطلاعات ورود مدیر</span>
-          </h4>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="font-bold text-slate-500 block mb-1">نام کاربری فعلی</label>
-              <input
-                type="text"
-                required
-                dir="ltr"
-                value={form.currentUsername}
-                onChange={(e) => setForm((p) => ({ ...p, currentUsername: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-left"
-              />
-            </div>
-            <div>
-              <label className="font-bold text-slate-500 block mb-1">رمز عبور فعلی</label>
-              <input
-                type="password"
-                required
-                dir="ltr"
-                value={form.currentPassword}
-                onChange={(e) => setForm((p) => ({ ...p, currentPassword: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-left"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div>
-              <label className="font-bold text-slate-500 block mb-1">نام کاربری جدید</label>
-              <input
-                type="text"
-                required
-                dir="ltr"
-                value={form.newUsername}
-                onChange={(e) => setForm((p) => ({ ...p, newUsername: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-left"
-              />
-            </div>
-            <div>
-              <label className="font-bold text-slate-500 block mb-1">رمز جدید (حداقل ۸ کاراکتر)</label>
-              <input
-                type="password"
-                required
-                dir="ltr"
-                minLength={8}
-                value={form.newPassword}
-                onChange={(e) => setForm((p) => ({ ...p, newPassword: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-left"
-              />
-            </div>
-            <div>
-              <label className="font-bold text-slate-500 block mb-1">تکرار رمز جدید</label>
-              <input
-                type="password"
-                required
-                dir="ltr"
-                minLength={8}
-                value={form.confirmPassword}
-                onChange={(e) => setForm((p) => ({ ...p, confirmPassword: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-left"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-extrabold flex items-center gap-2"
-            >
-              <Lock className="w-4 h-4" />
-              <span>{saving ? "در حال ذخیره..." : "بروزرسانی امنیتی رمز"}</span>
-            </button>
-          </div>
-        </form>
-
-        <div className="lg:col-span-5 space-y-5">
-          {/* MFA Card */}
-          <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3 text-xs">
-            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-              <span>تایید دومرحله‌ای (TOTP Authenticator)</span>
-            </h4>
-            {mfaEnabled ? (
-              <div className="space-y-3">
-                <p className="text-emerald-700 dark:text-emerald-300 font-bold">
-                  احراز هویت دومرحله‌ای روی حساب شما فعال است.
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    dir="ltr"
-                    maxLength={6}
-                    value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
-                    placeholder="کد فعلی جهت لغو"
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-center"
-                  />
-                  <button
-                    type="button"
-                    disabled={mfaBusy}
-                    onClick={() => void handleDisableMfa()}
-                    className="px-4 py-2 rounded-xl bg-rose-600 text-white font-extrabold"
-                  >
-                    غیرفعال‌سازی
-                  </button>
-                </div>
-              </div>
-            ) : mfaSecret ? (
-              <form onSubmit={handleEnableMfa} className="space-y-2.5">
-                <p className="text-slate-600 dark:text-slate-300">
-                  کلید مخفی را در برنامه Authenticator ثبت کرده و کد ۶ رقمی را وارد کنید:
-                </p>
-                <p className="font-mono font-black text-center bg-slate-50 dark:bg-slate-900 p-2 rounded-lg select-all" dir="ltr">
-                  {mfaSecret}
-                </p>
-                {mfaUri && (
-                  <p className="text-[10px] font-mono text-slate-400 break-all" dir="ltr">
-                    {mfaUri}
-                  </p>
-                )}
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    required
-                    dir="ltr"
-                    maxLength={6}
-                    value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
-                    placeholder="کد ۶ رقمی"
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-center"
-                  />
-                  <button type="submit" disabled={mfaBusy} className="px-4 py-2 rounded-xl bg-teal-700 text-white font-extrabold">
-                    تایید و فعال‌سازی
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <button
-                type="button"
-                disabled={mfaBusy}
-                onClick={() => void handleSetupMfa()}
-                className="w-full py-2.5 rounded-xl bg-teal-700 text-white font-extrabold"
-              >
-                راه‌اندازی TOTP Authenticator
-              </button>
-            )}
-          </div>
-
-          {/* Backup Card */}
-          <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 text-xs">
-            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-              نسخه پشتیبان و بازیابی اطلاعات
-            </h4>
-            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              می‌توانید از تمامی پرونده بیماران، نوبت‌ها، تراکنش‌ها، فاکتورها و تنظیمات کلینیک خروجی JSON تهیه کنید.
-            </p>
-            <div className="flex flex-col gap-3">
-              <button
-                type="button"
-                disabled={backingUp}
-                onClick={() => void handleExportBackup()}
-                className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white font-extrabold flex items-center justify-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                <span>{backingUp ? "در حال آماده‌سازی..." : "دانلود فایل پشتیبان (JSON)"}</span>
-              </button>
-
-              <label className="w-full py-2.5 rounded-xl border border-dashed border-teal-600 text-teal-700 dark:text-teal-400 font-extrabold flex items-center justify-center gap-2 cursor-pointer hover:bg-teal-50/40 dark:hover:bg-teal-950/30">
-                <Upload className="w-4 h-4" />
-                <span>{restoring ? "در حال بازیابی..." : "بازیابی اطلاعات از فایل JSON"}</span>
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  disabled={restoring}
-                  onChange={(e) => void handleRestoreFile(e)}
-                  className="hidden"
-                />
-              </label>
-            </div>
-          </div>
+      <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl shadow-sm space-y-4">
+        <div className="border-b border-slate-200 pb-3 flex items-center gap-2">
+          <svg className="w-5 h-5 text-rose-500" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/>
+          </svg>
+          <h4 className="text-sm font-black text-slate-800">وضعیت ایمیل اطلاع‌رسانی (SMTP)</h4>
         </div>
+        <p className="text-xs font-semibold text-slate-600">
+          برای ارسال خودکار ایمیل‌ها به مراجعین (مانند تایید نوبت یا فاکتورها)، شما باید متغیرهای سیستمی <code className="bg-slate-200 px-1 py-0.5 rounded">GMAIL_USER</code> و <code className="bg-slate-200 px-1 py-0.5 rounded">GMAIL_PASS</code> را در تنظیمات پلتفرم وارد نمایید (استفاده از App Password جیمیل پیشنهاد می‌شود).
+        </p>
       </div>
 
-      {/* Sessions, Login History & Audit Logs */}
-      {canReadStaffSecurity && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-          <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-            <h4 className="text-sm font-extrabold flex items-center gap-2">
-              <History className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-              <span>نشست‌های فعال و سابقه ورود ({sessions.length})</span>
-            </h4>
-            <div className="space-y-2 max-h-56 overflow-y-auto">
-              {sessions.slice(0, 12).map((s) => (
-                <div key={s.jti} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <div>
-                    <span className="font-mono font-bold">{s.username}</span>
-                    <span className="text-slate-500 mr-2">({s.role}) • IP: {s.ip}</span>
-                  </div>
-                  {s.revoked ? (
-                    <span className="text-rose-600 font-bold">لغوشده</span>
-                  ) : (
-                    canWriteStaffSecurity && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRevokeSession(s.jti)}
-                        className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold flex items-center gap-1"
-                      >
-                        <Ban className="w-3 h-3" />
-                        <span>لغو نشست</span>
-                      </button>
-                    )
-                  )}
-                </div>
-              ))}
-              {loginHistory.slice(0, 8).map((lh) => (
-                <div key={lh.id} className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 flex justify-between text-[11px]">
-                  <span>
-                    <strong className="font-mono">{lh.username}</strong> — {lh.success ? "ورود موفق" : `ناموفق (${lh.reason})`}
-                  </span>
-                  <span className="font-mono text-slate-400">{lh.timestamp.slice(0, 16)}</span>
-                </div>
-              ))}
+      <div className="max-w-xl mx-auto bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-6">
+        <div className="border-b border-slate-100 pb-3 flex items-center gap-2">
+          <Key className="w-5 h-5 text-teal-600" />
+          <h4 className="text-sm font-black text-slate-800">فرم تغییر مشخصات ورود به سیستم</h4>
+        </div>
+
+        <form onSubmit={handleUpdateCredentials} className="space-y-4">
+          {/* Current credentials validation */}
+          <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
+            <span className="text-[11px] font-extrabold text-slate-500 block">تایید هویت فعلی (جهت امنیت):</span>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="space-y-1">
+                <label className="text-slate-600 font-bold block">نام کاربری فعلی:</label>
+                <input
+                  type="text"
+                  placeholder="مثال: admin"
+                  value={currentUsernameInput}
+                  onChange={(e) => setCurrentUsernameInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-slate-600 font-bold block">کلمه عبور فعلی:</label>
+                <input
+                  type="password"
+                  placeholder="••••"
+                  value={currentPasswordInput}
+                  onChange={(e) => setCurrentPasswordInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none text-left"
+                  dir="ltr"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-            <h4 className="text-sm font-extrabold">گزارش ممیزی تغییرات سیستم (Audit Log)</h4>
-            <div className="space-y-2 max-h-56 overflow-y-auto">
-              {auditLogs.slice(0, 20).map((log) => (
-                <div key={log.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                  <div className="flex justify-between font-bold">
-                    <span className="text-teal-700 dark:text-teal-400">{log.summary}</span>
-                    <span className="font-mono text-slate-400">{log.actorUsername}</span>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400">
-                    {log.action} • {log.createdAt.slice(0, 16)}
-                  </span>
-                </div>
-              ))}
+          {/* New Credentials */}
+          <div className="space-y-3 text-xs pt-2">
+            <span className="text-[11px] font-extrabold text-teal-700 block">مشخصات جدید ورود:</span>
+
+            <div className="space-y-1">
+              <label className="text-slate-600 font-bold block">نام کاربری جدید:</label>
+              <input
+                type="text"
+                value={newUsernameInput}
+                onChange={(e) => setNewUsernameInput(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-slate-600 font-bold block">کلمه عبور جدید:</label>
+                <input
+                  type="password"
+                  placeholder="رمز عبور قوی"
+                  value={newPasswordInput}
+                  onChange={(e) => setNewPasswordInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none text-left"
+                  dir="ltr"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-slate-600 font-bold block">تکرار کلمه عبور جدید:</label>
+                <input
+                  type="password"
+                  placeholder="تکرار رمز عبور"
+                  value={confirmPasswordInput}
+                  onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none text-left"
+                  dir="ltr"
+                />
+              </div>
             </div>
           </div>
-        </div>
-      )}
+
+          {message && (
+            <motion.div
+              initial={{ opacity: 0, y: -5 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                message.type === "success"
+                  ? "bg-emerald-50 border-emerald-100 text-emerald-700"
+                  : "bg-rose-50 border-rose-100 text-rose-600"
+              }`}
+            >
+              {message.type === "success" ? (
+                <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <ShieldAlert className="w-4 h-4 text-rose-500 shrink-0" />
+              )}
+              <span>{message.text}</span>
+            </motion.div>
+          )}
+
+          <button
+            type="submit"
+            className="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-black text-xs sm:text-sm rounded-xl cursor-pointer border-none shadow-md shadow-teal-600/10 transition-colors"
+          >
+            اعمال و ثبت کلمه عبور جدید
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

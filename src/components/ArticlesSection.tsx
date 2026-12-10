@@ -1,179 +1,188 @@
-import React, { useState } from "react";
-import DOMPurify from "dompurify";
-import { Clock, BookOpen, ArrowLeft, Search } from "lucide-react";
-import type { BlogPost } from "../types/clinic";
-import ImageWithFallback from "./ui/ImageWithFallback";
-import Modal from "./ui/Modal";
+import React from "react";
+import { ArrowLeft, ArrowRight, Calendar, Clock } from "lucide-react";
+import { BlogPost, blogPosts } from "../data";
+import { renderMarkdown } from "./ArticlesTab";
 
 interface ArticlesSectionProps {
-  posts: BlogPost[];
+  articles: BlogPost[];
+  selectedArticle: BlogPost | null;
+  setSelectedArticle: (post: BlogPost | null) => void;
 }
 
-export default function ArticlesSection({ posts }: ArticlesSectionProps) {
-  const [selectedCategory, setSelectedCategory] = useState<string>("همه");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activePost, setActivePost] = useState<BlogPost | null>(null);
+export default function ArticlesSection({ 
+  articles, 
+  selectedArticle, 
+  setSelectedArticle 
+}: ArticlesSectionProps) {
+  
+  const articleList = articles.length > 0 ? articles : blogPosts;
 
-  const visiblePosts = posts.filter((p) => !p.status || p.status === "published");
-  const categories = ["همه", ...Array.from(new Set(visiblePosts.map((p) => p.category).filter(Boolean)))];
-  const filtered = visiblePosts.filter((p) => {
-    const matchCategory = selectedCategory === "همه" || p.category === selectedCategory;
-    if (!matchCategory) return false;
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
+  if (selectedArticle) {
     return (
-      p.title.toLowerCase().includes(q) ||
-      p.excerpt.toLowerCase().includes(q) ||
-      (p.tags || []).some((t) => t.toLowerCase().includes(q))
-    );
-  });
-
-  const sanitizedContent = activePost?.content
-    ? DOMPurify.sanitize(activePost.content, { USE_PROFILES: { html: true } })
-    : "";
-
-  return (
-    <section
-      id="articles"
-      className="py-16 sm:py-24 border-b border-slate-200/70 dark:border-slate-800/80"
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 text-right">
-          <div className="space-y-2 max-w-2xl">
-            <span className="text-xs font-extrabold text-teal-700 dark:text-teal-400">
-              دانشنامه سلامت دهان و دندان
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-right space-y-8 animate-fade-in" id="article-detail-page">
+        <div className="flex justify-between items-center" id="article-detail-header-actions">
+          <span className="text-[10px] sm:text-xs text-slate-400 font-bold">خانه / مقالات آموزشی / {selectedArticle.title}</span>
+          <button
+            onClick={() => {
+              window.location.hash = "#articles";
+              setSelectedArticle(null);
+            }}
+            className="group inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200/60 hover:border-teal-200 hover:bg-teal-50/20 text-slate-700 hover:text-teal-600 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm"
+          >
+            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            <span>بازگشت به لیست مقالات</span>
+          </button>
+        </div>
+        
+        <div className="bg-white rounded-[32px] overflow-hidden border border-slate-100 shadow-xl shadow-teal-950/5 flex flex-col">
+          {/* Header Cover Banner */}
+          <div className="relative h-64 sm:h-96 bg-slate-100 shrink-0">
+            <img 
+              src={selectedArticle.imageUrl} 
+              alt={selectedArticle.title}
+              className="w-full h-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
+            
+            <span className="absolute top-4 right-4 bg-teal-500 text-white text-[10px] sm:text-xs font-black px-3 py-1.5 rounded-xl shadow-sm">
+              {selectedArticle.category}
             </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              مقالات علمی و راهنمای مراقبت‌های درمانی
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              پاسخ به پرسش‌های پرتکرار و نکات علمی پیش و پس از درمان‌های دندانپزشکی.
-            </p>
+
+            {/* Title overlay at the bottom of cover */}
+            <div className="absolute bottom-5 right-6 left-6 space-y-1.5">
+              <div className="flex items-center gap-3 text-[10px] sm:text-xs text-teal-300 font-bold justify-end">
+                <span className="flex items-center gap-1">
+                  {selectedArticle.date}
+                  <Calendar className="w-3.5 h-3.5" />
+                </span>
+                <span className="flex items-center gap-1">
+                  {selectedArticle.readTime}
+                  <Clock className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <h1 className="text-lg sm:text-2xl lg:text-3xl font-black text-white leading-normal">
+                {selectedArticle.title}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="relative w-full sm:w-56">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="جستجوی مقاله یا برچسب..."
-                aria-label="جستجوی مقاله"
-                className="w-full pr-9 pl-3 py-2 rounded-xl bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-100"
-              />
+          {/* Article body */}
+          <div className="p-6 sm:p-10 overflow-y-auto space-y-6 flex-1 bg-slate-50/30" style={{ direction: "rtl" }}>
+            
+            {/* Brief introduction card */}
+            <div className="p-4 bg-teal-50/30 border-r-4 border-teal-500 rounded-l-2xl text-xs sm:text-sm text-teal-900 font-bold leading-relaxed shadow-sm">
+              {selectedArticle.excerpt}
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
-                    selectedCategory === cat
-                      ? "bg-teal-700 text-white border-teal-700"
-                      : "bg-white dark:bg-[#121c20] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-teal-600"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+            {/* Full article rich text */}
+            <div className="prose prose-slate max-w-none text-right font-medium text-slate-700 leading-relaxed text-xs sm:text-sm md:text-base">
+              {renderMarkdown(selectedArticle.content || "")}
             </div>
+
+            {/* Quick Consultation Call to action */}
+            <div className="border-t border-slate-100 pt-6 mt-8">
+              <div className="p-6 bg-gradient-to-br from-teal-50 to-indigo-50 border border-teal-100 rounded-[24px] flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="space-y-1 text-center sm:text-right">
+                  <h4 className="text-sm font-black text-slate-800">نیاز به مشاوره تخصصی دندانپزشکی دارید؟</h4>
+                  <p className="text-[11px] text-slate-500 font-bold">می‌توانید به صورت کاملاً آنلاین و رایگان نوبت خود را ثبت کنید تا کارشناسان ما با شما تماس بگیرند.</p>
+                </div>
+                
+                <a 
+                  href="#booking"
+                  className="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-black rounded-xl transition-all shadow-md shadow-teal-600/15"
+                >
+                  ثبت فوری نوبت مشاوره
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {/* Footer info block inside reader */}
+          <div className="px-6 py-4 border-t border-slate-100 bg-white flex justify-between items-center shrink-0">
+            <span className="text-[10px] text-slate-400 font-bold">کاری از کادر پژوهشی و درمانی دنت فلو</span>
+            <button
+              onClick={() => {
+                window.location.hash = "#articles";
+                setSelectedArticle(null);
+              }}
+              className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
+            >
+              بازگشت به مقالات
+            </button>
           </div>
         </div>
+      </div>
+    );
+  }
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((post) => (
-            <article
-              key={post.id}
-              className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col justify-between text-right"
-            >
-              <div>
-                <div className="aspect-[16/9] bg-slate-100 dark:bg-slate-900 overflow-hidden">
-                  <ImageWithFallback
-                    src={post.imageUrl}
-                    fallbackSrc="/images/service-cosmetic-implant.jpg"
-                    alt={post.title}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="p-5 space-y-3">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    <span className="text-teal-700 dark:text-teal-400">{post.category}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      {post.readTime}
-                    </span>
-                  </div>
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white leading-snug">
-                    {post.title}
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
-                    {post.excerpt}
-                  </p>
-                  {post.tags && post.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {post.tags.slice(0, 3).map((tag, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300"
-                        >
-                          #{tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-400">{post.date}</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePost(post)}
-                  className="text-xs font-extrabold text-teal-700 dark:text-teal-400 hover:underline inline-flex items-center gap-1"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>مطالعه مقاله</span>
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </article>
-          ))}
+  return (
+    <section id="articles" className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+      <div className="flex flex-col md:flex-row items-start justify-between mb-16 gap-4 text-right" id="articles-header">
+        <div className="space-y-4 max-w-3xl" id="articles-header-text">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-600 text-xs font-bold border border-teal-100">
+            <span>بخش آموزش و سلامت دندان</span>
+          </div>
+          <h2 className="text-3xl font-extrabold text-slate-900">جدیدترین مقالات و راهنماهای بهداشت دهان</h2>
+          <p className="text-slate-500 text-sm leading-relaxed font-semibold">
+            دانش بیشتر، کلید پیشگیری از بیماری‌ها است. مقالات نگارش شده توسط دندانپزشکان متخصص ما را مطالعه کنید.
+          </p>
         </div>
       </div>
 
-      <Modal
-        open={Boolean(activePost)}
-        onClose={() => setActivePost(null)}
-        title={activePost?.seoTitle || activePost?.title}
-        subtitle={activePost ? `${activePost.category} • ${activePost.date} • ${activePost.readTime}` : ""}
-        maxWidthClass="max-w-3xl"
-      >
-        {activePost && (
-          <div className="space-y-5 text-right">
-            <div className="aspect-[16/9] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-900">
-              <ImageWithFallback
-                src={activePost.imageUrl}
-                fallbackSrc="/images/service-cosmetic-implant.jpg"
-                alt={activePost.title}
-                className="w-full h-full object-cover"
-              />
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="articles-grid">
+        {articleList.map((post) => (
+          <article 
+            key={post.id}
+            id={`article-card-${post.id}`}
+            onClick={() => { window.location.hash = `#article/${post.id}`; }}
+            className="group bg-white border border-white/60 rounded-[28px] overflow-hidden hover:scale-[1.01] hover:shadow-xl hover:shadow-teal-900/5 hover:border-teal-200/50 transition-all duration-300 flex flex-col justify-between cursor-pointer"
+          >
+            <div id={`article-body-wrapper-${post.id}`}>
+              {/* Article Banner image */}
+              <div className="aspect-video w-full overflow-hidden relative" id={`article-image-frame-${post.id}`}>
+                <img 
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
+                  src={post.imageUrl} 
+                  alt={post.title} 
+                  referrerPolicy="no-referrer"
+                />
+                <span className="absolute top-4 right-4 bg-white/95 backdrop-blur-sm text-slate-700 text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm border border-slate-100" id={`article-badge-${post.id}`}>
+                  {post.category}
+                </span>
+              </div>
+
+              {/* Content details */}
+              <div className="p-6 text-right space-y-3" id={`article-info-${post.id}`}>
+                <div className="flex items-center gap-4 text-[11px] text-slate-400 font-bold" id={`article-meta-${post.id}`}>
+                  <span className="flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                    {post.date}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    {post.readTime}
+                  </span>
+                </div>
+
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 group-hover:text-teal-600 transition-colors line-clamp-2" id={`article-title-${post.id}`}>
+                  {post.title}
+                </h3>
+                <p className="text-slate-500 text-xs sm:text-sm leading-relaxed line-clamp-3 font-semibold" id={`article-excerpt-${post.id}`}>
+                  {post.excerpt}
+                </p>
+              </div>
             </div>
-            {activePost.seoDescription && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                {activePost.seoDescription}
-              </p>
-            )}
-            <div
-              className="article-prose text-sm text-slate-700 dark:text-slate-200 leading-relaxed"
-              dangerouslySetInnerHTML={{ __html: sanitizedContent }}
-            />
-          </div>
-        )}
-      </Modal>
+
+            <div className="px-6 pb-6 text-right" id={`article-footer-${post.id}`}>
+              <span className="text-teal-600 font-extrabold text-xs flex items-center gap-1" id={`article-more-btn-${post.id}`}>
+                ادامه مطلب و مطالعه راهنما
+                <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-1 transition-transform" />
+              </span>
+            </div>
+          </article>
+        ))}
+      </div>
     </section>
   );
 }
-

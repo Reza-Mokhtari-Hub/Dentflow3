@@ -1,12 +1,15 @@
 import React, { useState } from "react";
-import { Star, Check, X, Trash2, MessageSquare } from "lucide-react";
-import type { Testimonial } from "../types/clinic";
-import { apiFetch } from "../lib/api";
-import { toast } from "../lib/toast";
-import StatusBadge from "./ui/StatusBadge";
-import ConfirmDialog from "./ui/ConfirmDialog";
-import EmptyState from "./ui/EmptyState";
-import ImageWithFallback from "./ui/ImageWithFallback";
+import { Star, Check, X, Trash2, MessageSquare, AlertCircle } from "lucide-react";
+
+interface Testimonial {
+  id: number;
+  name: string;
+  treatment: string;
+  rating: number;
+  comment: string;
+  avatarUrl: string;
+  status: "approved" | "pending";
+}
 
 interface ReviewsTabProps {
   testimonials: Testimonial[];
@@ -14,177 +17,229 @@ interface ReviewsTabProps {
   adminToken: string | null;
 }
 
-export default function ReviewsTab({
-  testimonials,
-  setTestimonials,
-  adminToken,
-}: ReviewsTabProps) {
+export default function ReviewsTab({ testimonials, setTestimonials, adminToken }: ReviewsTabProps) {
   const [filter, setFilter] = useState<"all" | "pending" | "approved">("all");
-  const [busyId, setBusyId] = useState<number | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Testimonial | null>(null);
+  const [loading, setLoading] = useState<number | null>(null);
 
-  const handleStatusChange = async (id: number, status: "approved" | "pending") => {
-    setBusyId(id);
+  const handleApprove = async (id: number) => {
+    setLoading(id);
     try {
-      const res = await apiFetch<{ testimonial: Testimonial }>(`/api/testimonials/${id}`, {
+      const res = await fetch(`/api/testimonials/${id}`, {
         method: "PUT",
-        token: adminToken,
-        body: JSON.stringify({ status }),
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ status: "approved" })
       });
-      setTestimonials((prev) => prev.map((t) => (t.id === id ? res.testimonial : t)));
-      toast.success(status === "approved" ? "دیدگاه تایید و منتشر شد." : "دیدگاه به حالت تعلیق برگشت.");
+      if (res.ok) {
+        const updated = await res.json();
+        setTestimonials(prev => prev.map(t => t.id === id ? updated : t));
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در تغییر وضعیت دیدگاه.");
+      console.error(err);
     } finally {
-      setBusyId(null);
+      setLoading(null);
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setBusyId(deleteTarget.id);
+  const handleReject = async (id: number) => {
+    setLoading(id);
     try {
-      await apiFetch(`/api/testimonials/${deleteTarget.id}`, {
-        method: "DELETE",
-        token: adminToken,
+      const res = await fetch(`/api/testimonials/${id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ status: "pending" })
       });
-      setTestimonials((prev) => prev.filter((t) => t.id !== deleteTarget.id));
-      toast.success("دیدگاه با موفقیت حذف شد.");
-      setDeleteTarget(null);
+      if (res.ok) {
+        const updated = await res.json();
+        setTestimonials(prev => prev.map(t => t.id === id ? updated : t));
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "خطا در حذف دیدگاه.");
+      console.error(err);
     } finally {
-      setBusyId(null);
+      setLoading(null);
     }
   };
 
-  const filtered = testimonials.filter((t) => (filter === "all" ? true : t.status === filter));
+  const handleDelete = async (id: number) => {
+    if (window.confirm("آیا از حذف این دیدگاه مطمئن هستید؟")) {
+      setLoading(id);
+      try {
+        const res = await fetch(`/api/testimonials/${id}`, {
+          method: "DELETE",
+          headers: {
+            "Authorization": `Bearer ${adminToken}`
+          }
+        });
+        if (res.ok) {
+          setTestimonials(prev => prev.filter(t => t.id !== id));
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(null);
+      }
+    }
+  };
+
+  const approvedReviews = testimonials.filter(t => t.status === "approved");
+  const pendingReviews = testimonials.filter(t => t.status === "pending");
+
+  const averageRating = approvedReviews.length > 0 
+    ? (approvedReviews.reduce((sum, t) => sum + t.rating, 0) / approvedReviews.length).toFixed(1)
+    : "0.0";
+
+  const filteredTestimonials = testimonials.filter(t => {
+    if (filter === "all") return true;
+    return t.status === filter;
+  });
 
   return (
-    <div className="space-y-6 text-right" id="reviews-tab">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+    <div className="space-y-6 text-right" id="reviews-tab-container">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
-          <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-            مدیریت دیدگاه‌ها و نظرات بیماران
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            نظرات ارسال‌شده را پیش از انتشار عمومی در سایت بررسی، تایید یا حذف کنید.
-          </p>
+          <h3 className="text-lg font-extrabold text-slate-900">مدیریت دیدگاه‌ها و نظرات بیماران</h3>
+          <p className="text-slate-500 text-xs font-semibold">دیدگاه‌های ارسالی بیماران را بررسی، تایید یا حذف کنید</p>
         </div>
-
-        <div className="flex gap-2">
-          {(["all", "pending", "approved"] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilter(key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                filter === key
-                  ? "bg-teal-700 text-white border-teal-700"
-                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
-              }`}
-            >
-              {key === "all" && `همه (${testimonials.length})`}
-              {key === "pending" &&
-                `در انتظار (${testimonials.filter((t) => t.status === "pending").length})`}
-              {key === "approved" &&
-                `تایید شده (${testimonials.filter((t) => t.status === "approved").length})`}
-            </button>
-          ))}
+        
+        {/* Quick Filter */}
+        <div className="flex bg-slate-100 p-1 rounded-xl" id="review-filters">
+          <button
+            onClick={() => setFilter("all")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${filter === "all" ? "bg-white text-teal-600 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+          >
+            همه ({testimonials.length})
+          </button>
+          <button
+            onClick={() => setFilter("pending")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${filter === "pending" ? "bg-white text-amber-600 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+          >
+            در انتظار تایید ({pendingReviews.length})
+          </button>
+          <button
+            onClick={() => setFilter("approved")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${filter === "approved" ? "bg-white text-teal-600 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+          >
+            تایید شده ({approvedReviews.length})
+          </button>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={<MessageSquare className="w-6 h-6" />}
-          title="دیدگاهی یافت نشد"
-          description="دیدگاهی با این فیلتر وجود ندارد."
-        />
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4" id="reviews-stats-grid">
+        <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
+          <span className="text-xs text-slate-500 font-bold">کل نظرات ارسالی</span>
+          <span className="text-2xl font-black text-slate-800 mt-1 font-mono">{testimonials.length}</span>
+        </div>
+        <div className="bg-amber-50/50 border border-amber-100 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
+          <span className="text-xs text-amber-700 font-bold">در انتظار بررسی</span>
+          <span className="text-2xl font-black text-amber-600 mt-1 font-mono">{pendingReviews.length}</span>
+        </div>
+        <div className="bg-teal-50/50 border border-teal-100 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
+          <span className="text-xs text-teal-700 font-bold">نظرات تایید شده</span>
+          <span className="text-2xl font-black text-teal-600 mt-1 font-mono">{approvedReviews.length}</span>
+        </div>
+        <div className="bg-amber-500/5 border border-amber-500/15 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
+          <span className="text-xs text-amber-800 font-bold">میانگین امتیاز تایید شده</span>
+          <div className="flex items-center gap-1.5 mt-1">
+            <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+            <span className="text-2xl font-black text-slate-800 font-mono">{averageRating}</span>
+            <span className="text-xs text-slate-400 font-bold">/ ۵</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Reviews List */}
+      {filteredTestimonials.length === 0 ? (
+        <div className="text-center py-12 border border-dashed border-slate-200 rounded-2xl bg-slate-50/50" id="no-reviews-placeholder">
+          <MessageSquare className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+          <p className="text-xs text-slate-500 font-bold">هیچ دیدگاهی در این بخش یافت نشد.</p>
+        </div>
       ) : (
-        <div className="space-y-4">
-          {filtered.map((t) => (
-            <div
-              key={t.id}
-              className="bg-white dark:bg-[#121c20] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3"
+        <div className="space-y-4" id="reviews-list-wrapper">
+          {filteredTestimonials.map((t) => (
+            <div 
+              key={t.id} 
+              className={`p-5 rounded-2xl border transition-all ${t.status === "pending" ? "bg-amber-50/30 border-amber-100" : "bg-white border-slate-100 shadow-sm"}`}
+              id={`review-item-${t.id}`}
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                  <ImageWithFallback
-                    src={t.avatarUrl || "/images/avatar-sara.svg"}
-                    fallbackSrc="/images/avatar-sara.svg"
-                    alt={t.name}
-                    className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700"
+                  <img 
+                    className="w-10 h-10 rounded-full object-cover border border-slate-200" 
+                    src={t.avatarUrl || "/images/avatar-default.svg"} 
+                    alt={t.name} 
+                    referrerPolicy="no-referrer"
                   />
-                  <div>
+                  <div className="text-right">
                     <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-sm text-slate-900 dark:text-white">
-                        {t.name}
-                      </span>
-                      <StatusBadge status={t.status || "approved"} />
+                      <span className="font-extrabold text-slate-900 text-sm">{t.name}</span>
+                      {t.status === "pending" && (
+                        <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3" />
+                          در انتظار تایید
+                        </span>
+                      )}
                     </div>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">{t.treatment}</span>
+                    <span className="text-[10px] text-slate-400 font-bold">درمان: {t.treatment || "نامشخص"}</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-4">
+                  {/* Rating display */}
                   <div className="flex items-center gap-0.5 text-amber-400">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star
-                        key={i}
-                        className={`w-4 h-4 ${
-                          i < t.rating ? "fill-current" : "text-slate-200 dark:text-slate-700"
-                        }`}
+                    {[...Array(5)].map((_, idx) => (
+                      <Star 
+                        key={idx} 
+                        className={`w-4 h-4 ${idx < t.rating ? "fill-current" : "text-slate-200"}`} 
                       />
                     ))}
                   </div>
-                  {t.status === "pending" ? (
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-1.5">
+                    {t.status === "pending" ? (
+                      <button
+                        onClick={() => handleApprove(t.id)}
+                        className="p-1.5 rounded-lg bg-teal-50 text-teal-600 hover:bg-teal-600 hover:text-white transition-all text-xs font-bold flex items-center gap-1"
+                        title="تایید و نمایش در سایت"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">تایید</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleReject(t.id)}
+                        className="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-800 transition-all text-xs font-bold flex items-center gap-1"
+                        title="تغییر وضعیت به در انتظار تایید"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">لغو تایید</span>
+                      </button>
+                    )}
+
                     <button
-                      type="button"
-                      disabled={busyId === t.id}
-                      onClick={() => void handleStatusChange(t.id, "approved")}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1"
+                      onClick={() => handleDelete(t.id)}
+                      className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all"
+                      title="حذف دیدگاه"
                     >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>تایید</span>
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={busyId === t.id}
-                      onClick={() => void handleStatusChange(t.id, "pending")}
-                      className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center gap-1"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span>تعلیق</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={busyId === t.id}
-                    onClick={() => setDeleteTarget(t)}
-                    aria-label="حذف دیدگاه"
-                    className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  </div>
                 </div>
               </div>
-              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl">
-                «{t.comment}»
-              </p>
+
+              <div className="mt-3 text-slate-700 text-xs sm:text-sm leading-relaxed font-semibold bg-slate-50/50 p-3 rounded-xl border border-slate-50/80">
+                « {t.comment} »
+              </div>
             </div>
           ))}
         </div>
       )}
-
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => void handleConfirmDelete()}
-        title="حذف دیدگاه"
-        message={`آیا از حذف دیدگاه «${deleteTarget?.name || ""}» مطمئن هستید؟`}
-        loading={busyId === deleteTarget?.id}
-      />
     </div>
   );
 }
