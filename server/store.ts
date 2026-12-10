@@ -255,12 +255,27 @@ export async function migrateLegacyDataIfPresent(): Promise<void> {
           }
         }
 
-        if (Array.isArray(legacyDoc.articles) && legacyDoc.articles.length > 0) {
-          for (const art of legacyDoc.articles) {
+        const articlesArray = legacyDoc.articles || legacyDoc.blogPosts;
+        if (Array.isArray(articlesArray) && articlesArray.length > 0) {
+          for (const art of articlesArray) {
             const artId = String(art.id || art._id || generateId("art"));
-            const exists = await ArticleModel.findOne({ $or: [{ id: artId }, { slug: art.slug }] });
+            const artTitle = art.title || "";
+            const exists = await ArticleModel.findOne({ $or: [{ id: artId }, { title: artTitle }] });
             if (!exists) {
-              await ArticleModel.create({ ...art, id: artId });
+              await ArticleModel.create({
+                id: artId,
+                slug: art.slug || `article-${artId}`,
+                title: artTitle,
+                excerpt: art.excerpt || "",
+                category: art.category || "عمومی",
+                tags: art.tags || [],
+                coverImage: art.imageUrl || art.coverImage || "/images/blog-implant.svg",
+                readTimeMinutes: typeof art.readTime === "string" ? parseInt(art.readTime) || 5 : (art.readTimeMinutes || 5),
+                status: "published",
+                publishedAt: art.date ? new Date().toISOString() : (art.publishedAt || new Date().toISOString()),
+                authorName: art.authorName || "دکتر مختاری",
+                content: art.content || ""
+              });
             }
           }
         }

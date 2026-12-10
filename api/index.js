@@ -2164,12 +2164,27 @@ async function migrateLegacyDataIfPresent() {
             }
           }
         }
-        if (Array.isArray(legacyDoc.articles) && legacyDoc.articles.length > 0) {
-          for (const art of legacyDoc.articles) {
+        const articlesArray = legacyDoc.articles || legacyDoc.blogPosts;
+        if (Array.isArray(articlesArray) && articlesArray.length > 0) {
+          for (const art of articlesArray) {
             const artId = String(art.id || art._id || generateId("art"));
-            const exists = await ArticleModel.findOne({ $or: [{ id: artId }, { slug: art.slug }] });
+            const artTitle = art.title || "";
+            const exists = await ArticleModel.findOne({ $or: [{ id: artId }, { title: artTitle }] });
             if (!exists) {
-              await ArticleModel.create({ ...art, id: artId });
+              await ArticleModel.create({
+                id: artId,
+                slug: art.slug || `article-${artId}`,
+                title: artTitle,
+                excerpt: art.excerpt || "",
+                category: art.category || "\u0639\u0645\u0648\u0645\u06CC",
+                tags: art.tags || [],
+                coverImage: art.imageUrl || art.coverImage || "/images/blog-implant.svg",
+                readTimeMinutes: typeof art.readTime === "string" ? parseInt(art.readTime) || 5 : art.readTimeMinutes || 5,
+                status: "published",
+                publishedAt: art.date ? (/* @__PURE__ */ new Date()).toISOString() : art.publishedAt || (/* @__PURE__ */ new Date()).toISOString(),
+                authorName: art.authorName || "\u062F\u06A9\u062A\u0631 \u0645\u062E\u062A\u0627\u0631\u06CC",
+                content: art.content || ""
+              });
             }
           }
         }
