@@ -285,7 +285,7 @@ export default function HomePage() {
                 <span>استاندارد استریلیزاسیون و دقت تشخیصی</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-                چرا بیماران کلینیک دنت‌فلو را انتخاب می‌کنند؟
+                چرا بیماران {siteSettings.clinicName} را انتخاب می‌کنند؟
               </h2>
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
                 {siteSettings.sterilizationProtocol}
@@ -352,9 +352,15 @@ export default function HomePage() {
                           {doc.fullName}
                         </h3>
                         <p className="text-sm text-teal-700 dark:text-teal-400 font-medium mt-0.5">{doc.specialty}</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
-                          شماره نظام پزشکی: {toPersianDigits(doc.medicalCouncilNumber)} · {toPersianDigits(doc.experienceYears)} سال سابقه
-                        </p>
+                        {doc.medicalCouncilNumber || doc.experienceYears > 0 ? (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
+                            {doc.medicalCouncilNumber
+                              ? `شماره نظام پزشکی: ${toPersianDigits(doc.medicalCouncilNumber)}`
+                              : ""}
+                            {doc.medicalCouncilNumber && doc.experienceYears > 0 ? " · " : ""}
+                            {doc.experienceYears > 0 ? `${toPersianDigits(doc.experienceYears)} سال سابقه` : ""}
+                          </p>
+                        ) : null}
                       </div>
                       <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
                         {doc.bio}
@@ -558,8 +564,15 @@ export default function HomePage() {
                       <div className="space-y-2">
                         <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                           <span>{art.category}</span>
-                          <span aria-hidden="true"> · </span>
-                          <span>{toPersianDigits(formatDateToJalaliString(new Date(art.publishedAt)))}</span>
+                          {(() => {
+                            const dt = art.publishedAt ? new Date(art.publishedAt) : null;
+                            return dt && !Number.isNaN(dt.getTime()) ? (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                <span>{toPersianDigits(formatDateToJalaliString(dt))}</span>
+                              </>
+                            ) : null;
+                          })()}
                           <span aria-hidden="true"> · </span>
                           <span>{toPersianDigits(art.readTimeMinutes)} دقیقه مطالعه</span>
                         </div>

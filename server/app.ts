@@ -102,22 +102,22 @@ app.get("/robots.txt", (req, res) => {
 });
 
 // Uploaded image assets stored in MongoDB/memory
-app.get(
-  "/uploads/:fileName",
-  asyncHandler(async (req, res) => {
-    const fileName = String(req.params.fileName || "");
-    if (!/^[a-zA-Z0-9._-]+$/.test(fileName)) {
-      throw new AppError(400, "INVALID_FILE_NAME", "نام فایل نامعتبر است.");
-    }
-    const asset = await getImageAsset(fileName);
-    if (!asset) {
-      throw new AppError(404, "IMAGE_NOT_FOUND", "تصویر مورد نظر یافت نشد.");
-    }
-    res.setHeader("Content-Type", asset.mimeType);
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    res.send(asset.data);
-  })
-);
+const serveUploadedImage = asyncHandler(async (req, res) => {
+  const fileName = String(req.params.fileName || "");
+  if (!/^[a-zA-Z0-9._-]+$/.test(fileName)) {
+    throw new AppError(400, "INVALID_FILE_NAME", "نام فایل نامعتبر است.");
+  }
+  const asset = await getImageAsset(fileName);
+  if (!asset) {
+    throw new AppError(404, "IMAGE_NOT_FOUND", "تصویر مورد نظر یافت نشد.");
+  }
+  res.setHeader("Content-Type", asset.mimeType);
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  res.send(asset.data);
+});
+
+app.get("/uploads/:fileName", serveUploadedImage);
+app.get("/api/uploads/:fileName", serveUploadedImage);
 
 // API rate limit & routers
 app.use("/api", apiLimiter);

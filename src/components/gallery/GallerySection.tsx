@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
 import { ArrowLeft, Check, Sliders } from "lucide-react";
+import { useClinic } from "../../context/ClinicContext";
 import type { GalleryCase } from "../../types";
 import Link from "../common/Link";
 
@@ -9,6 +10,8 @@ interface GallerySectionProps {
 }
 
 export default function GallerySection({ cases, headingLevel = "h2" }: GallerySectionProps) {
+  const { data } = useClinic();
+  const clinicName = data?.siteSettings.clinicName || "کلینیک دندانپزشکی دنت‌فلو";
   const [selectedCase, setSelectedCase] = useState<GalleryCase | null>(cases[0] ?? null);
   const [sliderPosition, setSliderPosition] = useState<number>(50);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -62,7 +65,7 @@ export default function GallerySection({ cases, headingLevel = "h2" }: GallerySe
     <section id="gallery" className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
       <div className="text-center max-w-3xl mx-auto space-y-4 mb-12" id="gallery-header">
         <div
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 text-xs font-bold border border-teal-100 dark:border-teal-800"
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 text-xs font-bold border border-teal-100 dark:border-teal-800"
           id="gallery-badge"
         >
           <span>دیدن قبل و بعد تفاوت را آشکار می‌کند</span>
@@ -71,7 +74,7 @@ export default function GallerySection({ cases, headingLevel = "h2" }: GallerySe
           className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight"
           id="gallery-title"
         >
-          معجزه طراحی لبخند در کلینیک دنت فلو
+          طراحی لبخند در {clinicName}
         </TitleTag>
         <p
           className="text-slate-500 dark:text-slate-400 text-sm sm:text-base leading-relaxed font-semibold"
@@ -107,7 +110,7 @@ export default function GallerySection({ cases, headingLevel = "h2" }: GallerySe
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch" id="gallery-showcase">
         {/* Card A: Interactive comparison image frame (Spans 8 Columns) */}
         <div
-          className="lg:col-span-8 bg-white dark:bg-[#0f172a] border border-slate-200/80 dark:border-slate-800 p-4 rounded-[32px] shadow-xl shadow-teal-950/5 flex flex-col justify-center min-h-[350px]"
+          className="lg:col-span-8 bg-white dark:bg-[#0f172a] border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xl shadow-teal-950/5 flex flex-col justify-center min-h-[350px]"
           id="slider-col"
         >
           <div
@@ -133,6 +136,13 @@ export default function GallerySection({ cases, headingLevel = "h2" }: GallerySe
               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
               id="img-after"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (!img.dataset.fallbackApplied) {
+                  img.dataset.fallbackApplied = "1";
+                  img.src = "/images/laminate-after.jpg";
+                }
+              }}
             />
 
             {/* Visual Label After */}
@@ -156,6 +166,13 @@ export default function GallerySection({ cases, headingLevel = "h2" }: GallerySe
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                 id="img-before"
                 referrerPolicy="no-referrer"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.fallbackApplied) {
+                    img.dataset.fallbackApplied = "1";
+                    img.src = "/images/laminate-before.jpg";
+                  }
+                }}
               />
             </div>
 
@@ -186,7 +203,7 @@ export default function GallerySection({ cases, headingLevel = "h2" }: GallerySe
 
         {/* Card B: Case details and reservation bridge (Spans 4 Columns) */}
         <div
-          className="lg:col-span-4 bg-white/90 dark:bg-[#0f172a] backdrop-blur-md border border-slate-200/80 dark:border-slate-800 p-8 rounded-[32px] shadow-xl shadow-teal-950/5 flex flex-col justify-between text-right"
+          className="lg:col-span-4 bg-white/90 dark:bg-[#0f172a] backdrop-blur-md border border-slate-200/80 dark:border-slate-800 p-8 rounded-2xl shadow-xl shadow-teal-950/5 flex flex-col justify-between text-right"
           id="case-details-col"
         >
           <div className="space-y-4">

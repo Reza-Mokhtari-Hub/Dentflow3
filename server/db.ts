@@ -50,7 +50,7 @@ export async function connectDB(forceRetry = false): Promise<boolean> {
   if (isDbConnected()) return true;
 
   const uri = process.env.MONGODB_URI?.trim();
-  const targetDbName = process.env.MONGODB_DB?.trim() || "dentflow";
+  const envDbName = process.env.MONGODB_DB?.trim();
   const isProdVercel = process.env.NODE_ENV === "production" && process.env.VERCEL === "1";
 
   if (!uri) {
@@ -65,10 +65,15 @@ export async function connectDB(forceRetry = false): Promise<boolean> {
     return false;
   }
 
+  let targetDbName = envDbName || "dentflow";
   let finalUri = uri;
   try {
     const urlObj = new URL(uri.replace("mongodb+srv://", "https://").replace("mongodb://", "https://"));
-    if (urlObj.pathname === "" || urlObj.pathname === "/" || urlObj.pathname === "/test") {
+    const uriDbPath = urlObj.pathname.replace(/^\/+|\/+$/g, "");
+    if (!envDbName && uriDbPath && uriDbPath !== "test") {
+      targetDbName = uriDbPath;
+    }
+    if (!uriDbPath || uriDbPath === "test" || (envDbName && uriDbPath !== envDbName)) {
       if (finalUri.includes("?")) {
         const qIndex = finalUri.indexOf("?");
         const basePart = finalUri.slice(0, qIndex);

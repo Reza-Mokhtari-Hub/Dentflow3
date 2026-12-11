@@ -21,7 +21,7 @@ const galleryCaseSchema = new Schema<GalleryCaseDoc>(
     title: { type: String, required: true, trim: true },
     category: { type: String, required: true, index: true },
     serviceId: { type: String, index: true },
-    description: { type: String, required: true },
+    description: { type: String, default: "" },
     beforeUrl: { type: String, required: true },
     afterUrl: { type: String, required: true },
     patientConsentConfirmed: { type: Boolean, default: false },

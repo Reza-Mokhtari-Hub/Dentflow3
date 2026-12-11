@@ -89,7 +89,7 @@ patientRouter.post(
     });
 
     const settings = await getSiteSettings();
-    const smsText = settings.notificationTemplates.otpMessage.replace("{code}", code);
+    const smsText = settings.notificationTemplates.otpMessage.replace(/\{\{?code\}?\}/g, code);
     const smsResult = await sendSms(patient.phone, smsText);
 
     if (patient.email) {

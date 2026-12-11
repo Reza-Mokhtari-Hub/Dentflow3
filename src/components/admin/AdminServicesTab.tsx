@@ -135,8 +135,11 @@ export default function AdminServicesTab() {
     e.preventDefault();
     if (saving) return;
 
+    const rawSlug = slug.trim().toLowerCase();
+    const finalSlug = /^[a-z0-9-]+$/.test(rawSlug) ? rawSlug : `srv-${Date.now().toString(36)}`;
+
     const payloadRaw = {
-      slug: slug.trim().toLowerCase(),
+      slug: finalSlug,
       title: title.trim(),
       shortDescription: shortDescription.trim(),
       fullDescription: fullDescription.trim(),
@@ -356,11 +359,10 @@ export default function AdminServicesTab() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">شناسه URL (فقط حروف انگلیسی و خط تیره) *</label>
+                <label className="block text-xs font-medium mb-1">شناسه URL (اختیاری - انگلیسی)</label>
                 <input
                   type="text"
                   dir="ltr"
-                  required
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
                   placeholder="digital-implant"

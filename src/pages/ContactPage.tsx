@@ -56,7 +56,7 @@ export default function ContactPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
       <div className="space-y-3 max-w-3xl">
         <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white">
-          تماس با کلینیک دنت‌فلو
+          تماس با {settings?.clinicName || "کلینیک دندانپزشکی دنت‌فلو"}
         </h1>
         <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
           برای مشاوره، استعلام شرایط اقساط، هماهنگی مدارک بیمه یا ارسال پیام مستقیم با پذیرش از فرم زیر استفاده کنید.

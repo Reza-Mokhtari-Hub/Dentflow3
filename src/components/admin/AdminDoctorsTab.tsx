@@ -107,7 +107,12 @@ export default function AdminDoctorsTab() {
     setBio(doc.bio);
     setAvatarUrl(doc.avatarUrl);
     setServiceIds(doc.serviceIds);
-    setWeeklySchedule(doc.weeklySchedule.length === 7 ? doc.weeklySchedule : buildDefaultSchedule());
+    const defaults = buildDefaultSchedule();
+    const mergedSchedule = defaults.map((def) => {
+      const existing = (doc.weeklySchedule || []).find((d) => d.dayOfWeek === def.dayOfWeek);
+      return existing ? { ...def, ...existing } : def;
+    });
+    setWeeklySchedule(mergedSchedule);
     setDaysOff(doc.daysOff || []);
     setActive(doc.active);
   };
@@ -132,8 +137,11 @@ export default function AdminDoctorsTab() {
     e.preventDefault();
     if (saving) return;
 
+    const rawSlug = slug.trim().toLowerCase();
+    const finalSlug = /^[a-z0-9-]+$/.test(rawSlug) ? rawSlug : `dr-${Date.now().toString(36)}`;
+
     const parsed = doctorUpsertSchema.safeParse({
-      slug: slug.trim().toLowerCase(),
+      slug: finalSlug,
       fullName: fullName.trim(),
       specialty: specialty.trim(),
       medicalCouncilNumber: medicalCouncilNumber.trim(),
@@ -263,9 +271,13 @@ export default function AdminDoctorsTab() {
                     </span>
                   </div>
                   <p className="text-xs font-medium text-teal-700 dark:text-teal-400">{doc.specialty}</p>
-                  <p className="text-xs text-slate-500 tabular-nums">
-                    نظام پزشکی: {toPersianDigits(doc.medicalCouncilNumber)} · {toPersianDigits(doc.experienceYears)} سال سابقه
-                  </p>
+                  {doc.medicalCouncilNumber || doc.experienceYears > 0 ? (
+                    <p className="text-xs text-slate-500 tabular-nums">
+                      {doc.medicalCouncilNumber ? `نظام پزشکی: ${toPersianDigits(doc.medicalCouncilNumber)}` : ""}
+                      {doc.medicalCouncilNumber && doc.experienceYears > 0 ? " · " : ""}
+                      {doc.experienceYears > 0 ? `${toPersianDigits(doc.experienceYears)} سال سابقه` : ""}
+                    </p>
+                  ) : null}
                 </div>
               </div>
 
@@ -456,11 +468,10 @@ export default function AdminDoctorsTab() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">شناسه URL (انگلیسی) *</label>
+                <label className="block text-xs font-medium mb-1">شناسه URL (اختیاری - انگلیسی)</label>
                 <input
                   type="text"
                   dir="ltr"
-                  required
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
                   placeholder="dr-sample"
@@ -479,10 +490,9 @@ export default function AdminDoctorsTab() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-medium mb-1">کد نظام پزشکی *</label>
+                  <label className="block text-xs font-medium mb-1">کد نظام پزشکی</label>
                   <input
                     type="text"
-                    required
                     value={medicalCouncilNumber}
                     onChange={(e) => setMedicalCouncilNumber(e.target.value)}
                     className="w-full h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm"
@@ -493,7 +503,6 @@ export default function AdminDoctorsTab() {
                   <input
                     type="number"
                     min={0}
-                    required
                     value={experienceYears}
                     onChange={(e) => setExperienceYears(e.target.value)}
                     className="w-full h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm"
@@ -503,10 +512,9 @@ export default function AdminDoctorsTab() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium mb-1">تحصیلات و مدارک علمی *</label>
+              <label className="block text-xs font-medium mb-1">تحصیلات و مدارک علمی</label>
               <input
                 type="text"
-                required
                 value={education}
                 onChange={(e) => setEducation(e.target.value)}
                 className="w-full h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm"
@@ -519,7 +527,6 @@ export default function AdminDoctorsTab() {
                 <input
                   type="text"
                   dir="ltr"
-                  required
                   value={avatarUrl}
                   onChange={(e) => setAvatarUrl(e.target.value)}
                   className="w-full h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-xs text-left"
@@ -538,10 +545,9 @@ export default function AdminDoctorsTab() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium mb-1">بیوگرافی حرفه‌ای *</label>
+              <label className="block text-xs font-medium mb-1">بیوگرافی حرفه‌ای</label>
               <textarea
                 rows={3}
-                required
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm"

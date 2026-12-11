@@ -412,10 +412,10 @@ publicRouter.post(
 
     const jalaliDate = toPersianDigits(formatDateToJalaliString(new Date(`${created.dateIso}T12:00:00Z`)));
     const smsText = siteSettings.notificationTemplates.bookingConfirmed
-      .replace("{name}", created.fullName)
-      .replace("{date}", jalaliDate)
-      .replace("{time}", toPersianDigits(created.timeSlot))
-      .replace("{code}", created.trackingCode);
+      .replace(/\{\{?name\}?\}/g, created.fullName)
+      .replace(/\{\{?date\}?\}/g, jalaliDate)
+      .replace(/\{\{?time\}?\}/g, toPersianDigits(created.timeSlot))
+      .replace(/\{\{?code\}?\}/g, created.trackingCode);
 
     await sendSms(created.phone, smsText);
 

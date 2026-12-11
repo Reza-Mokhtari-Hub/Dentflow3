@@ -25,6 +25,8 @@ import {
   listActivityLogs,
   listStaffUsers,
   logActivity,
+  repairAndCleanDatabase,
+  resetSeedCache,
   saveAiSettings,
   saveImageAsset,
   saveSiteSettings,
@@ -52,6 +54,7 @@ adminSettingsRouter.post(
   "/database/reconnect",
   requireStaff(["admin"]),
   asyncHandler(async (req: AuthenticatedRequest, res) => {
+    resetSeedCache();
     await connectDB(true);
     const info = getDbInfo();
     const counts = await getDatabaseCounts();
@@ -67,6 +70,33 @@ adminSettingsRouter.post(
 
     res.json({
       data: {
+        info,
+        counts
+      }
+    });
+  })
+);
+
+adminSettingsRouter.post(
+  "/database/repair",
+  requireStaff(["admin"]),
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const report = await repairAndCleanDatabase();
+    const info = getDbInfo();
+    const counts = await getDatabaseCounts();
+
+    await logActivity({
+      actorId: req.staffUser!.sub,
+      actorUsername: req.staffUser!.username,
+      actorRole: req.staffUser!.role,
+      action: "REPAIR_DATABASE",
+      entity: "database",
+      details: `dedup=${report.removedDuplicates}, images=${report.repairedImages}, refs=${report.repairedReferences}`
+    });
+
+    res.json({
+      data: {
+        report,
         info,
         counts
       }

@@ -12,6 +12,7 @@ import {
   Search,
   Server,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   X
@@ -510,6 +511,15 @@ interface DbStatusData {
   };
 }
 
+interface DbRepairResponse extends DbStatusData {
+  report: {
+    removedDuplicates: number;
+    repairedImages: number;
+    repairedReferences: number;
+    updatedFields: number;
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 3. Backup Export & Import & Database Status
 // ---------------------------------------------------------------------------
@@ -518,6 +528,7 @@ export function AdminBackupTab() {
   const [dbStatus, setDbStatus] = useState<DbStatusData | null>(null);
   const [loadingDb, setLoadingDb] = useState<boolean>(true);
   const [reconnecting, setReconnecting] = useState<boolean>(false);
+  const [repairing, setRepairing] = useState<boolean>(false);
 
   const [exporting, setExporting] = useState<boolean>(false);
   const [importing, setImporting] = useState<boolean>(false);
@@ -555,6 +566,31 @@ export function AdminBackupTab() {
       toast.error(err instanceof Error ? err.message : "خطا در تست اتصال پایگاه‌داده.");
     } finally {
       setReconnecting(false);
+    }
+  };
+
+  const handleRepairDatabase = async () => {
+    if (repairing) return;
+    setRepairing(true);
+    try {
+      const res = await apiPost<DbRepairResponse>("/api/admin/settings/database/repair", {});
+      setDbStatus({ info: res.info, counts: res.counts });
+      const { removedDuplicates, repairedImages, repairedReferences, updatedFields } = res.report;
+      const total = removedDuplicates + repairedImages + repairedReferences + updatedFields;
+      if (total > 0) {
+        toast.success(
+          `پاکسازی انجام شد: ${toPersianDigits(removedDuplicates)} رکورد تکراری حذف و ${toPersianDigits(
+            repairedImages + repairedReferences + updatedFields
+          )} مورد تصویر و ارجاع اصلاح شد.`
+        );
+      } else {
+        toast.success("پایگاه‌داده و تمام تصاویر بررسی شدند؛ موردی نیاز به اصلاح نداشت.");
+      }
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "خطا در پاکسازی و تعمیر پایگاه‌داده.");
+    } finally {
+      setRepairing(false);
     }
   };
 
@@ -646,12 +682,12 @@ export function AdminBackupTab() {
                 {loadingDb ? (
                   <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
                 ) : dbStatus?.info?.connected ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                     <CheckCircle2 className="h-3 w-3" />
                     <span>متصل به MongoDB Atlas (دائمی)</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                     <AlertTriangle className="h-3 w-3" />
                     <span>حالت حافظه موقت سرور (Fallback)</span>
                   </span>
@@ -665,15 +701,26 @@ export function AdminBackupTab() {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={reconnecting}
-            onClick={() => void handleReconnect()}
-            className="h-9 px-4 rounded-xl border border-slate-300 dark:border-slate-700 hover:border-teal-600 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${reconnecting ? "animate-spin text-teal-600" : ""}`} />
-            <span>بررسی و اتصال مجدد</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={repairing}
+              onClick={() => void handleRepairDatabase()}
+              className="h-9 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              {repairing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              <span>پاکسازی، حذف تکراری‌ها و تعمیر تصاویر</span>
+            </button>
+            <button
+              type="button"
+              disabled={reconnecting}
+              onClick={() => void handleReconnect()}
+              className="h-9 px-4 rounded-xl border border-slate-300 dark:border-slate-700 hover:border-teal-600 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${reconnecting ? "animate-spin text-teal-600" : ""}`} />
+              <span>بررسی و اتصال مجدد</span>
+            </button>
+          </div>
         </div>
 
         {/* Live Counts Grid */}

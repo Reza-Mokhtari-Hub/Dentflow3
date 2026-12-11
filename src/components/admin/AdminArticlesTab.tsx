@@ -365,7 +365,7 @@ export default function AdminArticlesTab() {
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
                 <span className="text-[11px] font-mono text-slate-400 truncate max-w-[55%]" dir="ltr">
-                  /articles/{art.slug}
+                  /blog/{art.slug}
                 </span>
 
                 <div className="flex items-center gap-1.5">

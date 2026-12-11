@@ -198,10 +198,10 @@ adminBookingsRouter.post(
         : settings.notificationTemplates[templateKey];
 
     const finalText = rawTemplate
-      .replace("{name}", booking.fullName)
-      .replace("{date}", jalaliDate)
-      .replace("{time}", toPersianDigits(booking.timeSlot))
-      .replace("{code}", booking.trackingCode);
+      .replace(/\{\{?name\}?\}/g, booking.fullName)
+      .replace(/\{\{?date\}?\}/g, jalaliDate)
+      .replace(/\{\{?time\}?\}/g, toPersianDigits(booking.timeSlot))
+      .replace(/\{\{?code\}?\}/g, booking.trackingCode);
 
     if (!finalText.trim()) {
       throw new AppError(422, "EMPTY_MESSAGE", "متن پیام نمی‌تواند خالی باشد.");

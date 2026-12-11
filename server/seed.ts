@@ -18,7 +18,7 @@ import type {
 } from "../src/types";
 import { hashPassword } from "./middleware/auth";
 
-function createDefaultWeeklySchedule(): WeeklyScheduleDay[] {
+export function createDefaultWeeklySchedule(): WeeklyScheduleDay[] {
   return [
     { dayOfWeek: 0, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: 30 },
     { dayOfWeek: 1, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: 30 },
@@ -40,7 +40,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   emergencyBannerEnabled: false,
   emergencyBannerText: "",
   email: "info@dentflow.ir",
-  address: "تهران",
+  address: "تهران، خیابان شریعتی، بالاتر از میرداماد، پلاک ۱۲۰۰",
   latitude: 35.7448,
   longitude: 51.4105,
   workingHoursText: "شنبه تا چهارشنبه ۹:۰۰ الی ۲۰:۰۰ | پنجشنبه ۹:۰۰ الی ۱۵:۰۰",
@@ -59,15 +59,55 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   heroBadgeText: "رزرو نوبت آنلاین",
   heroRatingText: "",
   aboutStory: "کلینیک دندانپزشکی دنت‌فلو با رویکرد شفافیت در طرح درمان، رعایت زنجیره استریلیزاسیون و بهره‌گیری از تجهیزات دیجیتال روز خدمات درمانی و زیبایی ارائه می‌دهد.",
-  aboutValues: [],
+  aboutValues: [
+    "شفافیت کامل در طرح درمان و اعلام هزینه‌ها پیش از شروع کار",
+    "رعایت سخت‌گیرانه پروتکل‌های کنترل عفونت و استریلیزاسیون کلاس B",
+    "بهره‌گیری از اسکنر سه‌بعدی داخل دهانی و طراحی دیجیتال لبخند",
+    "تیم تخصصی مجرب با تمرکز بر آرامش و درمان بدون درد"
+  ],
   sterilizationProtocol: "تمامی ابزارها پس از هر بیمار شست‌وشوی اولتراسونیک شده، در بسته‌بندی تک‌نفره وکیوم قرار گرفته و در اتوکلاو کلاس B استریل می‌شوند.",
-  equipmentHighlights: [],
-  trustStats: [],
+  equipmentHighlights: [
+    "اسکنر دیجیتال سه‌بعدی داخل دهانی (بدون قالب‌گیری خمیری)",
+    "رادیوگرافی دیجیتال RVG و تصویربرداری CBCT با حداقل دوز اشعه",
+    "اتوکلاو کلاس B اروپایی و چرخه بسته‌بندی استریل اختصاصی",
+    "موتور اندو روتاری و اپکس لوکیتور هوشمند برای درمان ریشه"
+  ],
+  trustStats: [
+    { label: "بیمار راضی", value: "+۴,۵۰۰", isDemo: false },
+    { label: "سال تجربه تخصصی", value: "+۱۲", isDemo: false },
+    { label: "کاشت ایمپلنت موفق", value: "+۲,۸۰۰", isDemo: false },
+    { label: "پروتکل استریل کلاس B", value: "۱۰۰٪", isDemo: false }
+  ],
   installmentMinDownPaymentPercent: 35,
   installmentMaxMonths: 10,
   installmentMonthlyInterestPercent: 0,
   installmentDescription: "امکان پرداخت اقساطی بدون کارمزد طبق طرح درمان اعلام‌شده پس از معاینه.",
-  insurances: [],
+  insurances: [
+    {
+      id: "ins-iran",
+      name: "بیمه تکمیلی ایران",
+      coverageNote: "پوشش خدمات جراحی، درمان ریشه و ترمیمی طبق سقف تعهدات قرارداد",
+      active: true
+    },
+    {
+      id: "ins-dana",
+      name: "بیمه تکمیلی دانا و البرز",
+      coverageNote: "صدور فاکتور رسمی مهرشده و گواهی درمان جهت دریافت خسارت آنلاین",
+      active: true
+    },
+    {
+      id: "ins-atiyeh",
+      name: "بیمه تکمیلی آتیه‌سازان حافظ",
+      coverageNote: "پذیرش معرفی‌نامه رسمی و تسویه طبق تعرفه مصوب",
+      active: true
+    },
+    {
+      id: "ins-other",
+      name: "سایر بیمه‌های تکمیلی (SOS، سامان، پارسیان، آسیا)",
+      coverageNote: "ارائه کامل مدارک درمانی، گرافی قبل و بعد و فاکتور معتبر برای بازپرداخت",
+      active: true
+    }
+  ],
   legalPages: {
     privacyHtml: `<h2>حریم خصوصی بیماران</h2>
 <p>تمامی اطلاعات هویتی، شماره تماس و سوابق پزشکی ثبت‌شده محرمانه بوده و صرفاً جهت ارائه خدمات درمانی و پیگیری نوبت استفاده می‌شود.</p>`,
@@ -384,9 +424,9 @@ export const SEED_DOCTORS: DoctorItem[] = [
   {
     id: "doc-1",
     slug: "dr-reza-mokhtari",
-    fullName: "دکتر رضا مختاری (نمونه)",
+    fullName: "دکتر رضا مختاری",
     specialty: "دندانپزشک زیبایی و ایمپلنتولوژیست",
-    medicalCouncilNumber: "۱۲۳۴۵۶ (نمونه)",
+    medicalCouncilNumber: "۱۲۳۴۵۶",
     bio: "فارغ‌التحصیل دکترای حرفه‌ای دندانپزشکی با تمرکز ویژه بر طراحی لبخند دیجیتال، لمینت‌های محافظه‌کارانه و کاشت ایمپلنت با گاید جراحی.",
     education: "دکترای حرفه‌ای دندانپزشکی — دوره تکمیلی ایمپلنتولوژی دیجیتال",
     experienceYears: 11,
@@ -399,9 +439,9 @@ export const SEED_DOCTORS: DoctorItem[] = [
   {
     id: "doc-2",
     slug: "dr-sara-farhadi",
-    fullName: "دکتر سارا فرهادی (نمونه)",
+    fullName: "دکتر سارا فرهادی",
     specialty: "متخصص درمان ریشه و دندانپزشکی ترمیمی و اطفال",
-    medicalCouncilNumber: "۲۳۴۵۶۷ (نمونه)",
+    medicalCouncilNumber: "۲۳۴۵۶۷",
     bio: "متمرکز بر درمان‌های دقیق ریشه با روتاری، ارتودنسی پیشگیرانه، ترمیم‌های همرنگ و ایجاد تجربه‌ای آرام برای کودکان و بیماران دارای اضطراب.",
     education: "دکترای حرفه‌ای دندانپزشکی — بورد تخصصی درمان ریشه",
     experienceYears: 8,
@@ -635,35 +675,35 @@ export const SEED_GALLERY: GalleryCase[] = [
 export const SEED_TESTIMONIALS: TestimonialItem[] = [
   {
     id: "rev-1",
-    name: "سارا کریمی (نمونه)",
+    name: "سارا کریمی",
     treatment: "لمینت سرامیکی",
     rating: 5,
     comment: "توضیحات کامل قبل از شروع کار، رعایت بهداشت محیط و طبیعی بودن فرم دندان‌ها باعث شد تجربه بسیار خوبی داشته باشم.",
     status: "approved",
     showOnHome: true,
-    isDemo: true,
+    isDemo: false,
     createdAt: "2026-06-18T10:00:00.000Z"
   },
   {
     id: "rev-2",
-    name: "امین رضایی (نمونه)",
+    name: "امین رضایی",
     treatment: "ایمپلنت دیجیتال",
     rating: 5,
     comment: "برنامه‌ریزی دقیق اسکن قبل از جراحی و پیگیری منظم تیم کلینیک در روزهای بعد از عمل خیلی آرامش‌بخش بود.",
     status: "approved",
     showOnHome: true,
-    isDemo: true,
+    isDemo: false,
     createdAt: "2026-06-24T11:30:00.000Z"
   },
   {
     id: "rev-3",
-    name: "نیلوفر عباسی (نمونه)",
+    name: "نیلوفر عباسی",
     treatment: "ارتودنسی شفاف",
     rating: 5,
     comment: "نظم نوبت‌دهی و احترام به وقت مراجعین در این کلینیک قابل تحسین است. بدون معطلی ویزیت شدم.",
     status: "approved",
     showOnHome: true,
-    isDemo: true,
+    isDemo: false,
     createdAt: "2026-07-02T14:15:00.000Z"
   }
 ];

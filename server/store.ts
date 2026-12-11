@@ -42,12 +42,18 @@ import { CLINIC_IMAGES } from "../src/lib/images";
 import { toEnglishDigits, normalizeIranianPhone } from "../src/lib/format";
 import { parseFlexibleDateToIso, parseFlexibleDateToIsoTimestamp } from "../src/lib/jalali";
 import {
+  createDefaultWeeklySchedule,
   createInitialAdminUser,
   DEFAULT_AI_SETTINGS,
   DEFAULT_SCHEDULE_SETTINGS,
-  DEFAULT_SITE_SETTINGS
+  DEFAULT_SITE_SETTINGS,
+  SEED_ARTICLES,
+  SEED_DOCTORS,
+  SEED_FAQS,
+  SEED_GALLERY,
+  SEED_SERVICES,
+  SEED_TESTIMONIALS
 } from "./seed";
-import { getTodayIsoTehran } from "./services/availability";
 
 export type StaffUserWithHash = StaffUser & { passwordHash: string };
 
@@ -160,6 +166,192 @@ function parseReadTimeMinutes(val: unknown): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(60, parsed) : 5;
 }
 
+const VERIFIED_LOCAL_IMAGES = new Set<string>([
+  ...Object.values(CLINIC_IMAGES),
+  "/images/laminate-before.jpg",
+  "/images/laminate-after.jpg",
+  "/images/composite-before.jpg",
+  "/images/composite-after.jpg",
+  "/images/ortho-before.jpg",
+  "/images/ortho-after.jpg",
+  "/images/bleaching-before.jpg",
+  "/images/bleaching-after.jpg",
+  "/logo.svg"
+]);
+
+const LEGACY_SERVICE_ID_MAP: Record<string, string> = {
+  implant: "srv-implant",
+  "dental-implant": "srv-implant",
+  laminate: "srv-laminate",
+  "ceramic-laminate": "srv-laminate",
+  composite: "srv-composite",
+  "composite-veneer": "srv-composite",
+  orthodontics: "srv-orthodontics",
+  bleaching: "srv-bleaching",
+  "teeth-bleaching": "srv-bleaching",
+  pediatric: "srv-pediatric",
+  "pediatric-dentistry": "srv-pediatric",
+  endodontics: "srv-endodontics",
+  "root-canal-treatment": "srv-endodontics",
+  surgery: "srv-surgery",
+  "oral-surgery": "srv-surgery",
+  checkup: "srv-checkup",
+  "scaling-and-checkup": "srv-checkup",
+  general: "srv-checkup"
+};
+
+function canonicalServiceId(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (!s) return "srv-checkup";
+  return LEGACY_SERVICE_ID_MAP[s.toLowerCase()] ?? s;
+}
+
+function stripDemoSuffix(raw: unknown): string {
+  return String(raw ?? "")
+    .replace(/\s*\(نمونه\)\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeComparableText(raw: unknown): string {
+  return toEnglishDigits(String(raw ?? ""))
+    .trim()
+    .toLowerCase()
+    .replace(/[\u200c\u200f]+/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+function ensureFullWeeklySchedule(raw: unknown): DoctorItem["weeklySchedule"] {
+  const defaults = createDefaultWeeklySchedule();
+  if (!Array.isArray(raw) || raw.length === 0) return defaults;
+  const byDay = new Map<number, DoctorItem["weeklySchedule"][number]>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Record<string, unknown>;
+    const day = Number(item.dayOfWeek);
+    if (!Number.isInteger(day) || day < 0 || day > 6) continue;
+    const startTime = /^\d{2}:\d{2}$/.test(String(item.startTime || "")) ? String(item.startTime) : "09:00";
+    const endTime = /^\d{2}:\d{2}$/.test(String(item.endTime || "")) ? String(item.endTime) : "20:00";
+    const breakStart = /^\d{2}:\d{2}$/.test(String(item.breakStart || "")) ? String(item.breakStart) : undefined;
+    const breakEnd = /^\d{2}:\d{2}$/.test(String(item.breakEnd || "")) ? String(item.breakEnd) : undefined;
+    const slotDurationMinutes =
+      typeof item.slotDurationMinutes === "number" && item.slotDurationMinutes >= 15 && item.slotDurationMinutes <= 120
+        ? item.slotDurationMinutes
+        : 30;
+    byDay.set(day, {
+      dayOfWeek: day,
+      enabled: typeof item.enabled === "boolean" ? item.enabled : day !== 6,
+      startTime,
+      endTime,
+      ...(breakStart ? { breakStart } : {}),
+      ...(breakEnd ? { breakEnd } : {}),
+      slotDurationMinutes
+    });
+  }
+  return defaults.map((def) => byDay.get(def.dayOfWeek) ?? def);
+}
+
+function normalizeImagePath(raw: unknown): string {
+  let s = String(raw ?? "").trim();
+  if (!s) return "";
+  if (s.startsWith("/api/uploads/")) {
+    s = `/uploads/${s.slice("/api/uploads/".length)}`;
+  } else if (/^[0-9a-f-]{16,}\.(jpg|jpeg|png|webp)$/i.test(s)) {
+    s = `/uploads/${s}`;
+  }
+  return s;
+}
+
+function resolveValidImageUrl(raw: unknown, fallback: string, validUploadNames: Set<string>): string {
+  const norm = normalizeImagePath(raw);
+  if (!norm) return fallback;
+  if (VERIFIED_LOCAL_IMAGES.has(norm)) return norm;
+  if (norm.startsWith("/uploads/")) {
+    const fileName = norm.slice("/uploads/".length);
+    return validUploadNames.has(fileName) ? norm : fallback;
+  }
+  if (/^https?:\/\//i.test(norm) || /^data:image\//i.test(norm)) {
+    return norm;
+  }
+  return fallback;
+}
+
+async function isExternalImageReachable(url: string, cache: Map<string, boolean>): Promise<boolean> {
+  if (!/^https?:\/\//i.test(url)) return true;
+  if (cache.has(url)) return cache.get(url) as boolean;
+  const checkMethod = async (method: "HEAD" | "GET"): Promise<{ ok: boolean; retryWithGet: boolean }> => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1800);
+    try {
+      const res = await fetch(url, {
+        method,
+        redirect: "follow",
+        signal: ctrl.signal,
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; DentFlowCheck/1.0)" }
+      });
+      const ct = (res.headers.get("content-type") || "").toLowerCase();
+      res.body?.cancel().catch(() => {});
+      if (res.ok && ct.startsWith("image/")) {
+        return { ok: true, retryWithGet: false };
+      }
+      return { ok: false, retryWithGet: method === "HEAD" && (res.status === 405 || res.status === 403) };
+    } catch {
+      return { ok: false, retryWithGet: false };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const headRes = await checkMethod("HEAD");
+  const ok = headRes.ok ? true : headRes.retryWithGet ? (await checkMethod("GET")).ok : false;
+  cache.set(url, ok);
+  return ok;
+}
+
+function pickServiceFallbackImage(text: string): string {
+  const s = text.toLowerCase();
+  if (s.includes("ایمپلنت") || s.includes("implant")) return CLINIC_IMAGES.implantService;
+  if (s.includes("لمینت") || s.includes("طرح لبخند") || s.includes("veneer") || s.includes("laminate")) {
+    return CLINIC_IMAGES.smileWhite;
+  }
+  if (s.includes("کامپوزیت") || s.includes("composite")) return CLINIC_IMAGES.smileComposite;
+  if (s.includes("ارتودنسی") || s.includes("ortho")) return CLINIC_IMAGES.clearAligner;
+  if (s.includes("بلیچینگ") || s.includes("سفید") || s.includes("bleach")) return CLINIC_IMAGES.smilingWoman;
+  if (s.includes("اطفال") || s.includes("کودک") || s.includes("pediatric")) return CLINIC_IMAGES.childBrushing;
+  if (s.includes("ریشه") || s.includes("عصب") || s.includes("root-canal") || s.includes("endo")) {
+    return CLINIC_IMAGES.digitalDiagnosis;
+  }
+  if (s.includes("جراحی") || s.includes("لثه") || s.includes("عقل") || s.includes("surgery")) {
+    return CLINIC_IMAGES.dentalTools;
+  }
+  return CLINIC_IMAGES.dentalExam;
+}
+
+function pickArticleFallbackImage(text: string): string {
+  const s = text.toLowerCase();
+  if (s.includes("ایمپلنت") || s.includes("implant")) return CLINIC_IMAGES.implantModel;
+  if (s.includes("لمینت") || s.includes("کامپوزیت") || s.includes("لبخند") || s.includes("زیبایی")) {
+    return CLINIC_IMAGES.smileWhite;
+  }
+  if (s.includes("ارتودنسی") || s.includes("الاینر")) return CLINIC_IMAGES.alignerCase;
+  if (s.includes("کودک") || s.includes("اطفال")) return CLINIC_IMAGES.childBrushing;
+  if (s.includes("مسواک") || s.includes("نخ دندان")) return CLINIC_IMAGES.toothbrushesJar;
+  return CLINIC_IMAGES.dentalMirror;
+}
+
+function pickGalleryFallbackPair(text: string): { beforeUrl: string; afterUrl: string } {
+  const s = text.toLowerCase();
+  if (s.includes("کامپوزیت") || s.includes("composite")) {
+    return { beforeUrl: "/images/composite-before.jpg", afterUrl: "/images/composite-after.jpg" };
+  }
+  if (s.includes("ارتودنسی") || s.includes("ortho") || s.includes("الاینر")) {
+    return { beforeUrl: "/images/ortho-before.jpg", afterUrl: "/images/ortho-after.jpg" };
+  }
+  if (s.includes("بلیچینگ") || s.includes("سفید") || s.includes("bleach")) {
+    return { beforeUrl: "/images/bleaching-before.jpg", afterUrl: "/images/bleaching-after.jpg" };
+  }
+  return { beforeUrl: "/images/laminate-before.jpg", afterUrl: "/images/laminate-after.jpg" };
+}
+
 function normalizeSiteSettingsRecord(raw: unknown): SiteSettings {
   const src = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const defaults = structuredClone(DEFAULT_SITE_SETTINGS);
@@ -179,11 +371,28 @@ function normalizeSiteSettingsRecord(raw: unknown): SiteSettings {
     src.notificationTemplates && typeof src.notificationTemplates === "object" ? src.notificationTemplates : {}
   ) as Record<string, unknown>;
 
+  const rawInsurances = Array.isArray(src.insurances) ? src.insurances : defaults.insurances;
+  const insurances = rawInsurances
+    .map((ins, idx) => {
+      const obj = (ins && typeof ins === "object" ? ins : {}) as Record<string, unknown>;
+      const name = String(obj.name || "").trim();
+      if (!name) return null;
+      return {
+        id: String(obj.id || `ins-${idx + 1}`),
+        name,
+        coverageNote: String(obj.coverageNote || obj.note || ""),
+        active: obj.active !== false
+      };
+    })
+    .filter((x): x is SiteSettings["insurances"][number] => Boolean(x));
+
+  const rawLogo = normalizeImagePath(src.logoUrl);
+
   return {
     ...defaults,
     clinicName: String(src.clinicName || src.name || defaults.clinicName),
     tagline: String(src.tagline ?? defaults.tagline),
-    logoUrl: typeof src.logoUrl === "string" ? src.logoUrl : defaults.logoUrl,
+    logoUrl: rawLogo || defaults.logoUrl,
     phone: rawPhone,
     phoneRaw: derivedPhoneRaw,
     emergencyPhone: String(src.emergencyPhone ?? defaults.emergencyPhone),
@@ -210,13 +419,19 @@ function normalizeSiteSettingsRecord(raw: unknown): SiteSettings {
     heroBadgeText: String(src.heroBadgeText ?? defaults.heroBadgeText),
     heroRatingText: String(src.heroRatingText ?? defaults.heroRatingText),
     aboutStory: String(src.aboutStory ?? defaults.aboutStory),
-    aboutValues: Array.isArray(src.aboutValues) ? src.aboutValues.map(String) : defaults.aboutValues,
+    aboutValues: Array.isArray(src.aboutValues) && src.aboutValues.length > 0
+      ? src.aboutValues.map(String)
+      : defaults.aboutValues,
     sterilizationProtocol: String(src.sterilizationProtocol ?? defaults.sterilizationProtocol),
-    equipmentHighlights: Array.isArray(src.equipmentHighlights)
+    equipmentHighlights: Array.isArray(src.equipmentHighlights) && src.equipmentHighlights.length > 0
       ? src.equipmentHighlights.map(String)
       : defaults.equipmentHighlights,
-    trustStats: Array.isArray(src.trustStats)
-      ? (src.trustStats as SiteSettings["trustStats"])
+    trustStats: Array.isArray(src.trustStats) && src.trustStats.length > 0
+      ? (src.trustStats as SiteSettings["trustStats"]).map((st) => ({
+          label: String(st.label || ""),
+          value: String(st.value || ""),
+          isDemo: Boolean(st.isDemo)
+        }))
       : defaults.trustStats,
     installmentMinDownPaymentPercent:
       typeof src.installmentMinDownPaymentPercent === "number"
@@ -229,7 +444,7 @@ function normalizeSiteSettingsRecord(raw: unknown): SiteSettings {
         ? src.installmentMonthlyInterestPercent
         : defaults.installmentMonthlyInterestPercent,
     installmentDescription: String(src.installmentDescription ?? defaults.installmentDescription),
-    insurances: Array.isArray(src.insurances) ? (src.insurances as SiteSettings["insurances"]) : defaults.insurances,
+    insurances,
     legalPages: {
       privacyHtml: String(rawLegal.privacyHtml ?? defaults.legalPages.privacyHtml),
       termsHtml: String(rawLegal.termsHtml ?? defaults.legalPages.termsHtml)
@@ -387,7 +602,7 @@ function normalizeServiceRecord(rawDoc: Record<string, unknown>, idx = 0): Servi
     shortDescription,
     fullDescription,
     iconName: String(base.iconName || "ShieldCheck"),
-    coverImage: String(base.coverImage || base.imageUrl || CLINIC_IMAGES.dentalExam),
+    coverImage: normalizeImagePath(base.coverImage || base.imageUrl) || pickServiceFallbackImage(title),
     priceFrom: parsePriceNumber(base.priceFrom ?? base.priceEst ?? 0),
     ...(base.priceTo !== undefined ? { priceTo: parsePriceNumber(base.priceTo) } : {}),
     durationMinutes: Number(base.durationMinutes) || 30,
@@ -404,19 +619,22 @@ function normalizeServiceRecord(rawDoc: Record<string, unknown>, idx = 0): Servi
 function normalizeDoctorRecord(rawDoc: Record<string, unknown>): DoctorItem {
   const base = stripMongoFields(rawDoc);
   const id = String(base.id || generateId("doc"));
-  const fullName = String(base.fullName || base.name || "پزشک کلینیک");
+  const fullName = stripDemoSuffix(base.fullName || base.name || "پزشک کلینیک");
+  const serviceIds = Array.isArray(base.serviceIds)
+    ? Array.from(new Set(base.serviceIds.map((s) => String(s ?? "").trim()).filter(Boolean)))
+    : [];
   return {
     id,
     slug: makeAsciiSlug(base.slug || id, "doc", `${id}-${fullName}`),
     fullName,
-    specialty: String(base.specialty || "جراح و دندانپزشک"),
-    medicalCouncilNumber: String(base.medicalCouncilNumber || ""),
+    specialty: String(base.specialty || "جراح و دندانپزشک").trim(),
+    medicalCouncilNumber: stripDemoSuffix(base.medicalCouncilNumber || ""),
     bio: String(base.bio || ""),
     education: String(base.education || ""),
     experienceYears: Number(base.experienceYears) || 0,
-    avatarUrl: String(base.avatarUrl || base.imageUrl || CLINIC_IMAGES.teamAtWork),
-    serviceIds: Array.isArray(base.serviceIds) ? base.serviceIds.map(String) : [],
-    weeklySchedule: Array.isArray(base.weeklySchedule) ? (base.weeklySchedule as DoctorItem["weeklySchedule"]) : [],
+    avatarUrl: normalizeImagePath(base.avatarUrl || base.imageUrl) || CLINIC_IMAGES.doctorPortrait,
+    serviceIds,
+    weeklySchedule: ensureFullWeeklySchedule(base.weeklySchedule),
     daysOff: Array.isArray(base.daysOff) ? base.daysOff.map(String) : [],
     active: base.active !== false
   };
@@ -425,20 +643,21 @@ function normalizeDoctorRecord(rawDoc: Record<string, unknown>): DoctorItem {
 function normalizeArticleRecord(rawDoc: Record<string, unknown>): ArticleItem {
   const base = stripMongoFields(rawDoc);
   const id = String(base.id || generateId("art"));
-  const title = String(base.title || "مقاله علمی");
+  const title = String(base.title || "مقاله علمی").trim();
+  const category = String(base.category || "سلامت دهان").trim();
   return {
     id,
     slug: makeAsciiSlug(base.slug || `art-${id}`, "art", `${id}-${title}`),
     title,
     excerpt: String(base.excerpt || ""),
     content: String(base.content || ""),
-    category: String(base.category || "سلامت دهان"),
+    category,
     tags: Array.isArray(base.tags) ? base.tags.map(String) : [],
-    coverImage: String(base.coverImage || base.imageUrl || CLINIC_IMAGES.smileWhite),
+    coverImage: normalizeImagePath(base.coverImage || base.imageUrl) || pickArticleFallbackImage(`${category} ${title}`),
     readTimeMinutes: parseReadTimeMinutes(base.readTimeMinutes ?? base.readTime),
     status: (String(base.status || "published") as ArticleItem["status"]) || "published",
     publishedAt: parseFlexibleDateToIsoTimestamp(base.publishedAt ?? base.date ?? base.createdAt),
-    authorName: String(base.authorName || "تیم علمی کلینیک"),
+    authorName: stripDemoSuffix(base.authorName || "تیم علمی کلینیک") || "تیم علمی کلینیک",
     ...(typeof base.seoTitle === "string" && base.seoTitle ? { seoTitle: base.seoTitle } : {}),
     ...(typeof base.seoDescription === "string" && base.seoDescription ? { seoDescription: base.seoDescription } : {}),
     featured: Boolean(base.featured)
@@ -853,17 +1072,777 @@ export async function migrateLegacyDataIfPresent(): Promise<void> {
   }
 }
 
+export interface DatabaseRepairReport {
+  removedDuplicates: number;
+  repairedImages: number;
+  repairedReferences: number;
+  sanitizedFields: number;
+  collectionsProcessed: string[];
+}
+
+export function resetSeedCache(): void {
+  globalForStore.__dentflowSeedPromise = undefined;
+  globalForStore.__dentflowMemSeedPromise = undefined;
+}
+
+async function runDatabaseCleanupCore(): Promise<DatabaseRepairReport> {
+  const report: DatabaseRepairReport = {
+    removedDuplicates: 0,
+    repairedImages: 0,
+    repairedReferences: 0,
+    sanitizedFields: 0,
+    collectionsProcessed: []
+  };
+
+  if (!isDbConnected()) {
+    const validUploadNames = new Set(mem.images.keys());
+
+    // 1. Services deduplication + images
+    const seenSvcKey = new Set<string>();
+    const keptServices: ServiceItem[] = [];
+    const svcIdRemap = new Map<string, string>();
+    for (const [idx, rawSvc] of mem.services.entries()) {
+      const norm = normalizeServiceRecord(rawSvc as unknown as Record<string, unknown>, idx);
+      const validImg = resolveValidImageUrl(norm.coverImage, pickServiceFallbackImage(norm.title), validUploadNames);
+      if (validImg !== norm.coverImage) {
+        norm.coverImage = validImg;
+        report.repairedImages += 1;
+      }
+      const key = normalizeComparableText(norm.slug || norm.title);
+      if (seenSvcKey.has(key)) {
+        const existing = keptServices.find((s) => normalizeComparableText(s.slug || s.title) === key);
+        if (existing) svcIdRemap.set(norm.id, existing.id);
+        report.removedDuplicates += 1;
+        continue;
+      }
+      seenSvcKey.add(key);
+      svcIdRemap.set(norm.id, norm.id);
+      keptServices.push(norm);
+    }
+    mem.services = keptServices;
+    report.collectionsProcessed.push("services");
+
+    // 2. Doctors deduplication + (نمونه) cleanup + images + schedule
+    const seenDocKey = new Set<string>();
+    const keptDoctors: DoctorItem[] = [];
+    const docIdRemap = new Map<string, string>();
+    for (const [idx, rawDoc] of mem.doctors.entries()) {
+      const norm = normalizeDoctorRecord(rawDoc as unknown as Record<string, unknown>);
+      norm.serviceIds = Array.from(
+        new Set(norm.serviceIds.map((sid) => svcIdRemap.get(canonicalServiceId(sid)) ?? canonicalServiceId(sid)))
+      );
+      const fallbackImg = idx % 2 === 0 ? CLINIC_IMAGES.doctorPortrait : CLINIC_IMAGES.consultation;
+      const validAvatar = resolveValidImageUrl(norm.avatarUrl, fallbackImg, validUploadNames);
+      if (validAvatar !== norm.avatarUrl) {
+        norm.avatarUrl = validAvatar;
+        report.repairedImages += 1;
+      }
+      const key = normalizeComparableText(norm.fullName);
+      if (seenDocKey.has(key)) {
+        const existing = keptDoctors.find((d) => normalizeComparableText(d.fullName) === key);
+        if (existing) docIdRemap.set(norm.id, existing.id);
+        report.removedDuplicates += 1;
+        continue;
+      }
+      seenDocKey.add(key);
+      docIdRemap.set(norm.id, norm.id);
+      keptDoctors.push(norm);
+    }
+    mem.doctors = keptDoctors;
+    report.collectionsProcessed.push("doctors");
+
+    // 3. Articles deduplication + images
+    const seenArtTitles = new Set<string>();
+    const seenArtSlugs = new Set<string>();
+    const keptArticles: ArticleItem[] = [];
+    for (const rawArt of mem.articles) {
+      const norm = normalizeArticleRecord(rawArt as unknown as Record<string, unknown>);
+      const validCover = resolveValidImageUrl(
+        norm.coverImage,
+        pickArticleFallbackImage(`${norm.category} ${norm.title}`),
+        validUploadNames
+      );
+      if (validCover !== norm.coverImage) {
+        norm.coverImage = validCover;
+        report.repairedImages += 1;
+      }
+      const titleKey = normalizeComparableText(norm.title);
+      const slugKey = normalizeComparableText(norm.slug);
+      if (seenArtTitles.has(titleKey) || seenArtSlugs.has(slugKey)) {
+        report.removedDuplicates += 1;
+        continue;
+      }
+      seenArtTitles.add(titleKey);
+      seenArtSlugs.add(slugKey);
+      keptArticles.push(norm);
+    }
+    mem.articles = keptArticles;
+    report.collectionsProcessed.push("articles");
+
+    // 4. Gallery deduplication + images
+    const seenGalKeys = new Set<string>();
+    const keptGallery: GalleryCase[] = [];
+    for (const rawGal of mem.gallery) {
+      const pair = pickGalleryFallbackPair(`${rawGal.category} ${rawGal.title}`);
+      const beforeUrl = resolveValidImageUrl(rawGal.beforeUrl, pair.beforeUrl, validUploadNames);
+      const afterUrl = resolveValidImageUrl(rawGal.afterUrl, pair.afterUrl, validUploadNames);
+      if (beforeUrl !== rawGal.beforeUrl) report.repairedImages += 1;
+      if (afterUrl !== rawGal.afterUrl) report.repairedImages += 1;
+      const serviceId = rawGal.serviceId
+        ? svcIdRemap.get(canonicalServiceId(rawGal.serviceId)) ?? canonicalServiceId(rawGal.serviceId)
+        : undefined;
+      const key = `${normalizeComparableText(rawGal.title)}|${beforeUrl}|${afterUrl}`;
+      if (seenGalKeys.has(key)) {
+        report.removedDuplicates += 1;
+        continue;
+      }
+      seenGalKeys.add(key);
+      keptGallery.push({ ...rawGal, serviceId, beforeUrl, afterUrl });
+    }
+    mem.gallery = keptGallery;
+    report.collectionsProcessed.push("gallery");
+
+    // 5. FAQs + Testimonials
+    const seenFaq = new Set<string>();
+    mem.faqs = mem.faqs.filter((f) => {
+      const k = normalizeComparableText(f.question);
+      if (seenFaq.has(k)) {
+        report.removedDuplicates += 1;
+        return false;
+      }
+      seenFaq.add(k);
+      return true;
+    });
+    const seenRev = new Set<string>();
+    mem.testimonials = mem.testimonials
+      .map((t) => ({ ...t, name: stripDemoSuffix(t.name) || "بیمار" }))
+      .filter((t) => {
+        const k = `${normalizeComparableText(t.name)}|${normalizeComparableText(t.comment)}`;
+        if (seenRev.has(k)) {
+          report.removedDuplicates += 1;
+          return false;
+        }
+        seenRev.add(k);
+        return true;
+      });
+    report.collectionsProcessed.push("faqs", "testimonials");
+    return report;
+  }
+
+  // --- MongoDB Repair & Deduplication ---
+  const validUploadNames = new Set<string>();
+  const uploadedDocs = await ImageAssetModel.find({}, { fileName: 1 }).lean();
+  for (const u of uploadedDocs) {
+    if (u.fileName) validUploadNames.add(String(u.fileName));
+  }
+  if (mongoose.connection.db) {
+    const legacyUploaded = await mongoose.connection.db
+      .collection("uploaded_images")
+      .find({}, { projection: { fileName: 1, filename: 1, name: 1, id: 1 } })
+      .toArray()
+      .catch(() => []);
+    for (const rawImg of legacyUploaded) {
+      const fn = String(rawImg.fileName || rawImg.filename || rawImg.name || rawImg.id || "");
+      if (fn) validUploadNames.add(fn);
+    }
+  }
+
+  // 0. Drop obsolete booking index & clean empty nationalIds
+  await BookingModel.collection.dropIndex("doctorId_1_dateIso_1_timeSlot_1").catch(() => {});
+  await PatientModel.updateMany({ nationalId: "" }, { $unset: { nationalId: 1 } }).catch(() => {});
+  await BookingModel.updateMany({ nationalId: "" }, { $unset: { nationalId: 1 } }).catch(() => {});
+
+  // 1. Services
+  const svcDocs = await ServiceModel.find({}).sort({ order: 1, createdAt: 1 }).lean();
+  const docDocs = await DoctorModel.find({}).sort({ createdAt: 1 }).lean();
+  const artDocs = await ArticleModel.find({}).sort({ publishedAt: -1, createdAt: -1 }).lean();
+  const galDocs = await GalleryCaseModel.find({}).sort({ createdAt: -1 }).lean();
+
+  const keptServicesByKey = new Map<string, ServiceItem>();
+  const usedSvcSlugs = new Set<string>();
+  const svcIdRemap = new Map<string, string>();
+  const svcIdsToDelete: mongoose.Types.ObjectId[] = [];
+  const externalImgCache = new Map<string, boolean>();
+
+  // Pre-check all external image URLs concurrently so cleanup finishes in ~1.8s
+  const externalUrlsToCheck = new Set<string>();
+  for (const s of svcDocs) {
+    const rec = s as unknown as Record<string, unknown>;
+    const u = normalizeImagePath(rec.coverImage || rec.imageUrl);
+    if (/^https?:\/\//i.test(u)) externalUrlsToCheck.add(u);
+  }
+  for (const d of docDocs) {
+    const rec = d as unknown as Record<string, unknown>;
+    const u = normalizeImagePath(rec.avatarUrl);
+    if (/^https?:\/\//i.test(u)) externalUrlsToCheck.add(u);
+  }
+  for (const a of artDocs) {
+    const rec = a as unknown as Record<string, unknown>;
+    const u = normalizeImagePath(rec.coverImage || rec.coverImageUrl || rec.image);
+    if (/^https?:\/\//i.test(u)) externalUrlsToCheck.add(u);
+  }
+  for (const g of galDocs) {
+    const rec = g as unknown as Record<string, unknown>;
+    const bu = normalizeImagePath(rec.beforeUrl);
+    const au = normalizeImagePath(rec.afterUrl);
+    if (/^https?:\/\//i.test(bu)) externalUrlsToCheck.add(bu);
+    if (/^https?:\/\//i.test(au)) externalUrlsToCheck.add(au);
+  }
+  if (externalUrlsToCheck.size > 0) {
+    await Promise.all(Array.from(externalUrlsToCheck).map((u) => isExternalImageReachable(u, externalImgCache)));
+  }
+
+  for (let i = 0; i < svcDocs.length; i++) {
+    const raw = svcDocs[i] as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const norm = normalizeServiceRecord(raw, i);
+    const specializedCover = pickServiceFallbackImage(`${norm.title} ${norm.slug}`);
+    let validCover = resolveValidImageUrl(norm.coverImage, specializedCover, validUploadNames);
+    if (
+      (validCover === CLINIC_IMAGES.dentalExam && specializedCover !== CLINIC_IMAGES.dentalExam) ||
+      !(await isExternalImageReachable(validCover, externalImgCache))
+    ) {
+      validCover = specializedCover;
+    }
+    if (validCover !== norm.coverImage) {
+      norm.coverImage = validCover;
+      report.repairedImages += 1;
+    }
+
+    const dedupKey = normalizeComparableText(norm.title);
+    const existing = keptServicesByKey.get(dedupKey);
+    if (existing) {
+      svcIdRemap.set(norm.id, existing.id);
+      svcIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+
+    let uniqueSlug = norm.slug;
+    if (usedSvcSlugs.has(uniqueSlug)) {
+      uniqueSlug = makeAsciiSlug(`${norm.slug}-${norm.id.slice(-4)}`, "srv", norm.id);
+    }
+    usedSvcSlugs.add(uniqueSlug);
+    norm.slug = uniqueSlug;
+
+    keptServicesByKey.set(dedupKey, norm);
+    svcIdRemap.set(norm.id, norm.id);
+    svcIdRemap.set(norm.slug, norm.id);
+
+    await ServiceModel.updateOne({ _id: raw._id }, { $set: norm }).catch(() => {});
+  }
+  if (svcIdsToDelete.length > 0) {
+    await ServiceModel.deleteMany({ _id: { $in: svcIdsToDelete } });
+  }
+  report.collectionsProcessed.push("services");
+
+  // Build resilient service-ID equivalence resolver against actual kept services
+  const SERVICE_ALIAS_GROUPS: string[][] = [
+    ["implant", "srv-implant", "dental-implant"],
+    ["veneer", "srv-laminate", "laminate", "ceramic-laminate", "srv-composite", "composite", "composite-veneer"],
+    ["orthodontics", "srv-orthodontics"],
+    ["bleaching", "srv-bleaching", "teeth-bleaching"],
+    ["pediatric", "srv-pediatric", "pediatric-dentistry"],
+    ["root-canal", "srv-endodontics", "endodontics", "root-canal-treatment"],
+    ["surgery", "srv-surgery", "oral-surgery"],
+    ["checkup", "srv-checkup", "scaling-and-checkup", "general"]
+  ];
+  const keptServices = Array.from(keptServicesByKey.values());
+  const actualServiceIdSet = new Set(keptServices.map((s) => s.id));
+  const aliasToActualServiceId = new Map<string, string>();
+  for (const s of keptServices) {
+    aliasToActualServiceId.set(s.id.toLowerCase(), s.id);
+    aliasToActualServiceId.set(s.slug.toLowerCase(), s.id);
+  }
+  for (const group of SERVICE_ALIAS_GROUPS) {
+    const matched = keptServices.find(
+      (s) => group.includes(s.id.toLowerCase()) || group.includes(s.slug.toLowerCase())
+    );
+    if (matched) {
+      for (const alias of group) {
+        if (!aliasToActualServiceId.has(alias)) {
+          aliasToActualServiceId.set(alias, matched.id);
+        }
+      }
+    }
+  }
+  const resolveServiceRef = (rawSid: unknown): string | null => {
+    const sid = String(rawSid ?? "").trim();
+    if (!sid) return null;
+    if (actualServiceIdSet.has(sid)) return sid;
+    const directRemap = svcIdRemap.get(sid);
+    if (directRemap && actualServiceIdSet.has(directRemap)) return directRemap;
+    const byAlias = aliasToActualServiceId.get(sid.toLowerCase());
+    if (byAlias && actualServiceIdSet.has(byAlias)) return byAlias;
+    const byCanon = aliasToActualServiceId.get(canonicalServiceId(sid).toLowerCase());
+    if (byCanon && actualServiceIdSet.has(byCanon)) return byCanon;
+    return null;
+  };
+
+  // 2. Doctors
+  const keptDoctorsByKey = new Map<string, DoctorItem>();
+  const usedDocSlugs = new Set<string>();
+  const docIdRemap = new Map<string, string>();
+  const docIdsToDelete: mongoose.Types.ObjectId[] = [];
+
+  for (let i = 0; i < docDocs.length; i++) {
+    const raw = docDocs[i] as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const norm = normalizeDoctorRecord(raw);
+    const mappedSids = Array.from(
+      new Set(norm.serviceIds.map((sid) => resolveServiceRef(sid)).filter((x): x is string => Boolean(x)))
+    );
+    const finalSids = mappedSids.length > 0 ? mappedSids : keptServices.map((s) => s.id);
+    if (JSON.stringify(finalSids) !== JSON.stringify(norm.serviceIds)) {
+      norm.serviceIds = finalSids;
+      report.repairedReferences += 1;
+    }
+
+    const fallbackImg = i % 2 === 0 ? CLINIC_IMAGES.doctorPortrait : CLINIC_IMAGES.consultation;
+    let validAvatar = resolveValidImageUrl(norm.avatarUrl, fallbackImg, validUploadNames);
+    if (!(await isExternalImageReachable(validAvatar, externalImgCache))) {
+      validAvatar = fallbackImg;
+    }
+    if (validAvatar !== norm.avatarUrl) {
+      norm.avatarUrl = validAvatar;
+      report.repairedImages += 1;
+    }
+    if (stripDemoSuffix(raw.fullName) !== String(raw.fullName || "").trim()) {
+      report.sanitizedFields += 1;
+    }
+
+    const dedupKey = normalizeComparableText(norm.fullName);
+    const existing = keptDoctorsByKey.get(dedupKey);
+    if (existing) {
+      docIdRemap.set(norm.id, existing.id);
+      docIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+
+    let uniqueSlug = norm.slug;
+    if (usedDocSlugs.has(uniqueSlug)) {
+      uniqueSlug = makeAsciiSlug(`${norm.slug}-${norm.id.slice(-4)}`, "doc", norm.id);
+    }
+    usedDocSlugs.add(uniqueSlug);
+    norm.slug = uniqueSlug;
+
+    keptDoctorsByKey.set(dedupKey, norm);
+    docIdRemap.set(norm.id, norm.id);
+    await DoctorModel.updateOne({ _id: raw._id }, { $set: norm }).catch(() => {});
+  }
+  if (docIdsToDelete.length > 0) {
+    await DoctorModel.deleteMany({ _id: { $in: docIdsToDelete } });
+  }
+  const validDoctorIds = new Set(Array.from(keptDoctorsByKey.values()).map((d) => d.id));
+  report.collectionsProcessed.push("doctors");
+
+  // 3. Articles (deduplicate by title/slug, verify & fix cover images and dates)
+  const sortedArtDocs = artDocs.slice().sort((a, b) => {
+    const aPub = a.status === "published" ? 1 : 0;
+    const bPub = b.status === "published" ? 1 : 0;
+    if (aPub !== bPub) return bPub - aPub;
+    return String(b.content || "").length - String(a.content || "").length;
+  });
+
+  const seenArtTitle = new Set<string>();
+  const usedArtSlugs = new Set<string>();
+  const artIdsToDelete: mongoose.Types.ObjectId[] = [];
+
+  for (const rawItem of sortedArtDocs) {
+    const raw = rawItem as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const norm = normalizeArticleRecord(raw);
+    const fallbackArtImg = pickArticleFallbackImage(`${norm.category} ${norm.title}`);
+    let validCover = resolveValidImageUrl(norm.coverImage, fallbackArtImg, validUploadNames);
+    if (!(await isExternalImageReachable(validCover, externalImgCache))) {
+      validCover = fallbackArtImg;
+    }
+    if (validCover !== norm.coverImage) {
+      norm.coverImage = validCover;
+      report.repairedImages += 1;
+    }
+
+    const titleKey = normalizeComparableText(norm.title);
+    if (seenArtTitle.has(titleKey)) {
+      artIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+    seenArtTitle.add(titleKey);
+
+    let uniqueSlug = norm.slug;
+    if (usedArtSlugs.has(uniqueSlug)) {
+      uniqueSlug = makeAsciiSlug(`${norm.slug}-${norm.id.slice(-4)}`, "art", norm.id);
+    }
+    usedArtSlugs.add(uniqueSlug);
+    norm.slug = uniqueSlug;
+
+    await ArticleModel.updateOne({ _id: raw._id }, { $set: norm }).catch(() => {});
+  }
+  if (artIdsToDelete.length > 0) {
+    await ArticleModel.deleteMany({ _id: { $in: artIdsToDelete } });
+  }
+  report.collectionsProcessed.push("articles");
+
+  // 4. Gallery cases
+  const seenGalKeys = new Set<string>();
+  const galIdsToDelete: mongoose.Types.ObjectId[] = [];
+
+  for (const rawItem of galDocs) {
+    const raw = rawItem as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const title = String(raw.title || "نمونه درمان").trim();
+    const category = String(raw.category || "زیبایی").trim();
+    const pair = pickGalleryFallbackPair(`${category} ${title}`);
+    let beforeUrl = resolveValidImageUrl(raw.beforeUrl, pair.beforeUrl, validUploadNames);
+    let afterUrl = resolveValidImageUrl(raw.afterUrl, pair.afterUrl, validUploadNames);
+    if (!(await isExternalImageReachable(beforeUrl, externalImgCache))) beforeUrl = pair.beforeUrl;
+    if (!(await isExternalImageReachable(afterUrl, externalImgCache))) afterUrl = pair.afterUrl;
+    if (beforeUrl !== normalizeImagePath(raw.beforeUrl)) report.repairedImages += 1;
+    if (afterUrl !== normalizeImagePath(raw.afterUrl)) report.repairedImages += 1;
+
+    const serviceId = raw.serviceId ? resolveServiceRef(raw.serviceId) ?? undefined : undefined;
+
+    const key = `${normalizeComparableText(title)}|${beforeUrl}|${afterUrl}`;
+    if (seenGalKeys.has(key)) {
+      galIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+    seenGalKeys.add(key);
+
+    await GalleryCaseModel.updateOne(
+      { _id: raw._id },
+      {
+        $set: {
+          id: String(raw.id || raw._id),
+          title,
+          category,
+          ...(serviceId ? { serviceId } : {}),
+          description: String(raw.description || ""),
+          beforeUrl,
+          afterUrl,
+          isDemo: Boolean(raw.isDemo ?? false)
+        }
+      }
+    ).catch(() => {});
+  }
+  if (galIdsToDelete.length > 0) {
+    await GalleryCaseModel.deleteMany({ _id: { $in: galIdsToDelete } });
+  }
+  report.collectionsProcessed.push("gallery");
+
+  // 5. FAQs deduplication
+  const faqDocs = await FaqModel.find({}).sort({ order: 1 }).lean();
+  const seenFaqQ = new Set<string>();
+  const faqIdsToDelete: mongoose.Types.ObjectId[] = [];
+  for (const rawItem of faqDocs) {
+    const raw = rawItem as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const k = normalizeComparableText(raw.question);
+    if (!k || seenFaqQ.has(k)) {
+      faqIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+    seenFaqQ.add(k);
+  }
+  if (faqIdsToDelete.length > 0) {
+    await FaqModel.deleteMany({ _id: { $in: faqIdsToDelete } });
+  }
+  report.collectionsProcessed.push("faqs");
+
+  // 6. Testimonials deduplication + clean (نمونه)
+  const revDocs = await TestimonialModel.find({}).sort({ createdAt: -1 }).lean();
+  const seenRevKeys = new Set<string>();
+  const revIdsToDelete: mongoose.Types.ObjectId[] = [];
+  for (const rawItem of revDocs) {
+    const raw = rawItem as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const cleanName = stripDemoSuffix(raw.name) || "بیمار";
+    if (cleanName !== String(raw.name || "").trim()) report.sanitizedFields += 1;
+    const k = `${normalizeComparableText(cleanName)}|${normalizeComparableText(raw.comment)}`;
+    if (seenRevKeys.has(k)) {
+      revIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+    seenRevKeys.add(k);
+    await TestimonialModel.updateOne({ _id: raw._id }, { $set: { name: cleanName, isDemo: false } }).catch(() => {});
+  }
+  if (revIdsToDelete.length > 0) {
+    await TestimonialModel.deleteMany({ _id: { $in: revIdsToDelete } });
+  }
+  report.collectionsProcessed.push("testimonials");
+
+  // 7. Patients deduplication (by phone or nationalId) & merge clinical sub-records
+  const patDocs = await PatientModel.find({}).sort({ createdAt: 1 }).lean();
+  const patByPhone = new Map<string, PatientRecord & { _mongoId: mongoose.Types.ObjectId }>();
+  const patByNatId = new Map<string, PatientRecord & { _mongoId: mongoose.Types.ObjectId }>();
+  const patientIdRemap = new Map<string, string>();
+  const patIdsToDelete: mongoose.Types.ObjectId[] = [];
+
+  for (const rawItem of patDocs) {
+    const raw = rawItem as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const norm = normalizePatientRecord(raw);
+    norm.fullName = stripDemoSuffix(norm.fullName) || "بیمار";
+    norm.treatmentPlan = norm.treatmentPlan.map((tp) => ({
+      ...tp,
+      ...(tp.serviceId ? { serviceId: resolveServiceRef(tp.serviceId) ?? tp.serviceId } : {})
+    }));
+    norm.documents = norm.documents.map((doc) => ({
+      ...doc,
+      url: resolveValidImageUrl(doc.url, CLINIC_IMAGES.digitalDiagnosis, validUploadNames)
+    }));
+
+    const existing =
+      (norm.phone ? patByPhone.get(norm.phone) : undefined) ||
+      (norm.nationalId ? patByNatId.get(norm.nationalId) : undefined);
+
+    if (existing) {
+      patientIdRemap.set(norm.id, existing.id);
+      // Merge unique clinical records into primary patient
+      const mergeUniqueById = <T extends { id: string }>(a: T[], b: T[]): T[] => {
+        const seen = new Set(a.map((x) => x.id));
+        return [...a, ...b.filter((x) => !seen.has(x.id))];
+      };
+      existing.treatmentPlan = mergeUniqueById(existing.treatmentPlan, norm.treatmentPlan);
+      existing.visitNotes = mergeUniqueById(existing.visitNotes, norm.visitNotes);
+      existing.prescriptions = mergeUniqueById(existing.prescriptions, norm.prescriptions);
+      existing.documents = mergeUniqueById(existing.documents, norm.documents);
+      existing.chat = mergeUniqueById(existing.chat, norm.chat);
+      existing.dentalChart = { ...norm.dentalChart, ...existing.dentalChart };
+      if (!existing.nationalId && norm.nationalId) existing.nationalId = norm.nationalId;
+      if (!existing.email && norm.email) existing.email = norm.email;
+      patIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+
+    const entry = Object.assign(norm, { _mongoId: raw._id });
+    if (norm.phone) patByPhone.set(norm.phone, entry);
+    if (norm.nationalId) patByNatId.set(norm.nationalId, entry);
+    patientIdRemap.set(norm.id, norm.id);
+  }
+
+  if (patIdsToDelete.length > 0) {
+    await PatientModel.deleteMany({ _id: { $in: patIdsToDelete } });
+  }
+  const uniqueKeptPatients = new Map<string, PatientRecord & { _mongoId: mongoose.Types.ObjectId }>();
+  for (const p of [...patByPhone.values(), ...patByNatId.values()]) {
+    uniqueKeptPatients.set(p.id, p);
+  }
+  for (const p of uniqueKeptPatients.values()) {
+    const { _mongoId, ...cleanPat } = p;
+    const updateQuery: Record<string, unknown> = { $set: cleanPat };
+    if (!cleanPat.nationalId) {
+      delete (cleanPat as Record<string, unknown>).nationalId;
+      updateQuery.$unset = { nationalId: 1 };
+    }
+    await PatientModel.updateOne({ _id: _mongoId }, updateQuery).catch(() => {});
+  }
+  report.collectionsProcessed.push("patients");
+
+  // 8. Bookings normalization, reference repair & deduplication
+  const bkDocs = await BookingModel.find({}).sort({ createdAt: -1 }).lean();
+  const seenTracking = new Set<string>();
+  const seenSlotKey = new Set<string>();
+  const bkIdsToDelete: mongoose.Types.ObjectId[] = [];
+
+  for (const rawItem of bkDocs) {
+    const raw = rawItem as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const norm = normalizeBookingRecord(raw);
+    norm.fullName = stripDemoSuffix(norm.fullName) || "مراجع";
+    const mappedSvc = resolveServiceRef(norm.serviceId) ?? keptServices[0]?.id ?? norm.serviceId;
+    if (mappedSvc !== norm.serviceId) {
+      norm.serviceId = mappedSvc;
+      report.repairedReferences += 1;
+    }
+    if (norm.doctorId !== "any") {
+      const mappedDoc = docIdRemap.get(norm.doctorId) ?? norm.doctorId;
+      norm.doctorId = validDoctorIds.has(mappedDoc) ? mappedDoc : "any";
+    }
+    if (norm.patientId) {
+      norm.patientId = patientIdRemap.get(norm.patientId) ?? norm.patientId;
+    }
+
+    norm.slotKey = buildBookingSlotKey(norm.doctorId, norm.dateIso, norm.timeSlot, norm.status);
+
+    if (seenTracking.has(norm.trackingCode)) {
+      bkIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+    if (norm.slotKey && seenSlotKey.has(norm.slotKey)) {
+      bkIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+    seenTracking.add(norm.trackingCode);
+    if (norm.slotKey) seenSlotKey.add(norm.slotKey);
+
+    const updateQuery: Record<string, unknown> = { $set: norm };
+    const unsetFields: Record<string, 1> = {};
+    const normRecord = norm as unknown as Record<string, unknown>;
+    if (!norm.nationalId) {
+      delete normRecord.nationalId;
+      unsetFields.nationalId = 1;
+    }
+    if (!norm.slotKey) {
+      delete normRecord.slotKey;
+      unsetFields.slotKey = 1;
+    }
+    if (Object.keys(unsetFields).length > 0) updateQuery.$unset = unsetFields;
+
+    await BookingModel.updateOne({ _id: raw._id }, updateQuery).catch(() => {});
+  }
+  if (bkIdsToDelete.length > 0) {
+    await BookingModel.deleteMany({ _id: { $in: bkIdsToDelete } });
+  }
+  report.collectionsProcessed.push("bookings");
+
+  // 9. Invoices & Transactions cleanup
+  const invDocs = await InvoiceModel.find({}).sort({ createdAt: -1 }).lean();
+  const seenInvSig = new Set<string>();
+  const invIdsToDelete: mongoose.Types.ObjectId[] = [];
+  for (const rawItem of invDocs) {
+    const raw = rawItem as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const patId = patientIdRemap.get(String(raw.patientId || "")) ?? String(raw.patientId || "");
+    const sig = `${patId}|${raw.total}|${raw.paidAmount}|${String(raw.createdAt || "").slice(0, 16)}`;
+    if (seenInvSig.has(sig)) {
+      invIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+    seenInvSig.add(sig);
+    if (patId && patId !== raw.patientId) {
+      await InvoiceModel.updateOne({ _id: raw._id }, { $set: { patientId: patId } }).catch(() => {});
+      report.repairedReferences += 1;
+    }
+  }
+  if (invIdsToDelete.length > 0) {
+    await InvoiceModel.deleteMany({ _id: { $in: invIdsToDelete } });
+  }
+
+  const txDocs = await TransactionModel.find({}).sort({ createdAt: -1 }).lean();
+  const seenTxSig = new Set<string>();
+  const txIdsToDelete: mongoose.Types.ObjectId[] = [];
+  for (const rawItem of txDocs) {
+    const raw = rawItem as unknown as Record<string, unknown> & { _id: mongoose.Types.ObjectId };
+    const norm = normalizeTransactionRecord(raw);
+    norm.description = stripDemoSuffix(norm.description);
+    if (norm.patientId) norm.patientId = patientIdRemap.get(norm.patientId) ?? norm.patientId;
+    const sig = `${norm.type}|${norm.amount}|${norm.dateIso}|${norm.description}|${norm.patientId || ""}`;
+    if (seenTxSig.has(sig)) {
+      txIdsToDelete.push(raw._id);
+      report.removedDuplicates += 1;
+      continue;
+    }
+    seenTxSig.add(sig);
+    await TransactionModel.updateOne({ _id: raw._id }, { $set: norm }).catch(() => {});
+  }
+  if (txIdsToDelete.length > 0) {
+    await TransactionModel.deleteMany({ _id: { $in: txIdsToDelete } });
+  }
+  report.collectionsProcessed.push("invoices", "transactions");
+
+  // 10. Site settings image verification
+  const siteCfgDoc = await ConfigModel.findOne({ key: "siteSettings" }).lean();
+  if (siteCfgDoc?.value) {
+    const normalizedSite = normalizeSiteSettingsRecord(siteCfgDoc.value);
+    const validLogo = resolveValidImageUrl(normalizedSite.logoUrl, "/logo.svg", validUploadNames);
+    if (validLogo !== normalizedSite.logoUrl) {
+      normalizedSite.logoUrl = validLogo;
+      report.repairedImages += 1;
+    }
+    await ConfigModel.updateOne(
+      { key: "siteSettings" },
+      { $set: { key: "siteSettings", value: normalizedSite } },
+      { upsert: true }
+    );
+  }
+  report.collectionsProcessed.push("configs");
+
+  return report;
+}
+
+export async function repairAndCleanDatabase(): Promise<DatabaseRepairReport> {
+  await ensureSeeded();
+  const report = await runDatabaseCleanupCore();
+  if (isDbConnected()) {
+    await ConfigModel.updateOne(
+      { key: "_db_cleanup_v4" },
+      { $set: { key: "_db_cleanup_v4", value: { cleanedAt: new Date().toISOString(), report } } },
+      { upsert: true }
+    ).catch(() => {});
+  }
+  return report;
+}
+
 export async function ensureSeeded(): Promise<void> {
   if (isDbConnected()) {
     if (!globalForStore.__dentflowSeedPromise) {
       globalForStore.__dentflowSeedPromise = (async () => {
-        // Run migration on connected database first to preserve all legacy data
+        // 1. Preserve & migrate any legacy clinic_state / uploaded_images data first
         await migrateLegacyDataIfPresent();
 
+        // 2. Ensure admin staff account exists
         const staffCount = await StaffUserModel.countDocuments();
         if (staffCount === 0) {
           const admin = await createInitialAdminUser();
           await StaffUserModel.create(admin);
+        }
+
+        // 3. Ensure baseline site, AI, and schedule configs exist without overwriting existing customizations
+        await Promise.all([
+          ConfigModel.updateOne(
+            { key: "siteSettings" },
+            { $setOnInsert: { key: "siteSettings", value: structuredClone(DEFAULT_SITE_SETTINGS) } },
+            { upsert: true }
+          ),
+          ConfigModel.updateOne(
+            { key: "aiSettings" },
+            { $setOnInsert: { key: "aiSettings", value: structuredClone(DEFAULT_AI_SETTINGS) } },
+            { upsert: true }
+          ),
+          ConfigModel.updateOne(
+            { key: "scheduleSettings" },
+            { $setOnInsert: { key: "scheduleSettings", value: structuredClone(DEFAULT_SCHEDULE_SETTINGS) } },
+            { upsert: true }
+          )
+        ]);
+
+        // 4. On a brand-new/empty database, seed ONLY public catalog collections that currently have 0 records
+        //    (never insert fake patients/bookings/invoices/transactions into MongoDB, and never duplicate existing records)
+        const cleanSeedMarker = await ConfigModel.findOne({ key: "_clean_seed_v3" }).lean();
+        if (!cleanSeedMarker) {
+          const [svcCount, docCount, artCount, galCount, faqCount, revCount] = await Promise.all([
+            ServiceModel.countDocuments(),
+            DoctorModel.countDocuments(),
+            ArticleModel.countDocuments(),
+            GalleryCaseModel.countDocuments(),
+            FaqModel.countDocuments(),
+            TestimonialModel.countDocuments()
+          ]);
+
+          if (svcCount === 0) await ServiceModel.insertMany(SEED_SERVICES).catch(() => {});
+          if (docCount === 0) await DoctorModel.insertMany(SEED_DOCTORS).catch(() => {});
+          if (artCount === 0) await ArticleModel.insertMany(SEED_ARTICLES).catch(() => {});
+          if (galCount === 0) await GalleryCaseModel.insertMany(SEED_GALLERY).catch(() => {});
+          if (faqCount === 0) await FaqModel.insertMany(SEED_FAQS).catch(() => {});
+          if (revCount === 0) await TestimonialModel.insertMany(SEED_TESTIMONIALS).catch(() => {});
+
+          await ConfigModel.updateOne(
+            { key: "_clean_seed_v3" },
+            { $set: { key: "_clean_seed_v3", value: { seededAt: new Date().toISOString() } } },
+            { upsert: true }
+          ).catch(() => {});
+        }
+
+        // 5. Run one-time automatic deduplication, image check, and relation repair on connected DB
+        const cleanupMarker = await ConfigModel.findOne({ key: "_db_cleanup_v4" }).lean();
+        if (!cleanupMarker) {
+          const report = await runDatabaseCleanupCore();
+          await ConfigModel.updateOne(
+            { key: "_db_cleanup_v4" },
+            { $set: { key: "_db_cleanup_v4", value: { cleanedAt: new Date().toISOString(), report } } },
+            { upsert: true }
+          ).catch(() => {});
         }
       })().catch((err) => {
         globalForStore.__dentflowSeedPromise = undefined;
@@ -881,6 +1860,12 @@ export async function ensureSeeded(): Promise<void> {
         if (mem.staffUsers.length === 0) {
           mem.staffUsers = [admin];
         }
+        if (mem.services.length === 0) mem.services = structuredClone(SEED_SERVICES);
+        if (mem.doctors.length === 0) mem.doctors = structuredClone(SEED_DOCTORS);
+        if (mem.articles.length === 0) mem.articles = structuredClone(SEED_ARTICLES);
+        if (mem.gallery.length === 0) mem.gallery = structuredClone(SEED_GALLERY);
+        if (mem.faqs.length === 0) mem.faqs = structuredClone(SEED_FAQS);
+        if (mem.testimonials.length === 0) mem.testimonials = structuredClone(SEED_TESTIMONIALS);
         mem.seeded = true;
       })().finally(() => {
         globalForStore.__dentflowMemSeedPromise = undefined;
@@ -1037,11 +2022,14 @@ export async function listServices(onlyActive = false): Promise<ServiceItem[]> {
 
 export async function getServiceBySlugOrId(slugOrId: string): Promise<ServiceItem | null> {
   await ensureSeeded();
+  const mappedId = canonicalServiceId(slugOrId);
   if (isDbConnected()) {
-    const doc = await ServiceModel.findOne({ $or: [{ slug: slugOrId }, { id: slugOrId }] }).lean();
+    const doc = await ServiceModel.findOne({
+      $or: [{ slug: slugOrId }, { id: slugOrId }, { id: mappedId }]
+    }).lean();
     return doc ? normalizeServiceRecord(doc as unknown as Record<string, unknown>) : null;
   }
-  return mem.services.find((s) => s.slug === slugOrId || s.id === slugOrId) ?? null;
+  return mem.services.find((s) => s.slug === slugOrId || s.id === slugOrId || s.id === mappedId) ?? null;
 }
 
 export async function upsertService(id: string | null, data: Omit<ServiceItem, "id">): Promise<ServiceItem> {

@@ -61,7 +61,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-3 shrink-0">
               {settings.emergencyPhone ? (
                 <a
-                  href={`tel:${settings.phoneRaw}`}
+                  href={`tel:${settings.emergencyPhone || settings.phoneRaw}`}
                   className="text-teal-400 hover:text-teal-300 font-medium whitespace-nowrap tabular-nums"
                 >
                   تماس فوری

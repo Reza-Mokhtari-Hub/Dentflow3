@@ -82,8 +82,15 @@ export default function ArticleDetailPage({ slug }: { slug: string }) {
       <header className="space-y-4">
         <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 tabular-nums">
           <span>{article.category}</span>
-          <span aria-hidden="true"> · </span>
-          <span>{toPersianDigits(formatDateToJalaliString(new Date(article.publishedAt)))}</span>
+          {(() => {
+            const dt = article.publishedAt ? new Date(article.publishedAt) : null;
+            return dt && !Number.isNaN(dt.getTime()) ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span>{toPersianDigits(formatDateToJalaliString(dt))}</span>
+              </>
+            ) : null;
+          })()}
           <span aria-hidden="true"> · </span>
           <span>{toPersianDigits(article.readTimeMinutes)} دقیقه مطالعه</span>
         </div>

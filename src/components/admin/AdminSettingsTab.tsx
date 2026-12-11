@@ -274,11 +274,10 @@ export default function AdminSettingsTab() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">تلفن اورژانس</label>
+                <label className="block text-xs font-semibold mb-1">تلفن اورژانس (اختیاری)</label>
                 <input
                   type="text"
                   dir="ltr"
-                  required
                   value={site.emergencyPhone}
                   onChange={(e) => setSite({ ...site, emergencyPhone: e.target.value })}
                   className="w-full h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm text-left"
@@ -843,7 +842,7 @@ export default function AdminSettingsTab() {
           >
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">قالب پیامک و ایمیل اطلاع‌رسانی</h3>
             <p className="text-[11px] text-slate-500">
-              متغیرهای قابل استفاده: <span dir="ltr">{"{{name}} {{date}} {{time}} {{code}}"}</span>
+              متغیرهای قابل استفاده: <span dir="ltr">{"{name} {date} {time} {code}"}</span>
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

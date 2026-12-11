@@ -66,6 +66,7 @@ export default function BookingPage() {
   const services = data?.services ?? [];
   const doctors = data?.doctors ?? [];
   const scheduleSettings = data?.scheduleSettings;
+  const clinicName = data?.siteSettings.clinicName || "کلینیک دندانپزشکی دنت‌فلو";
 
   // Sync URL pre-selections once clinic bootstrap resolves
   useEffect(() => {
@@ -346,9 +347,11 @@ export default function BookingPage() {
                     <div className="min-w-0">
                       <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{doc.fullName}</div>
                       <div className="text-xs text-teal-700 dark:text-teal-400 truncate mt-0.5">{doc.specialty}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                        نظام پزشکی: {toPersianDigits(doc.medicalCouncilNumber)}
-                      </div>
+                      {doc.medicalCouncilNumber ? (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                          نظام پزشکی: {toPersianDigits(doc.medicalCouncilNumber)}
+                        </div>
+                      ) : null}
                     </div>
                   </button>
                 );
@@ -615,7 +618,7 @@ export default function BookingPage() {
               onChange={(e) => setIsFirstVisit(e.target.checked)}
               className="h-4 w-4 rounded accent-teal-600"
             />
-            <span>این اولین مراجعه من به کلینیک دندانپزشکی دنت‌فلو است</span>
+            <span>این اولین مراجعه من به {clinicName} است</span>
           </label>
 
           <div>

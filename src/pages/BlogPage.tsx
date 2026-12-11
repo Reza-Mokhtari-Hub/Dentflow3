@@ -179,8 +179,15 @@ export default function BlogPage() {
                   <div className="space-y-2.5">
                     <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                       <span>{art.category}</span>
-                      <span aria-hidden="true"> · </span>
-                      <span>{toPersianDigits(formatDateToJalaliString(new Date(art.publishedAt)))}</span>
+                      {(() => {
+                        const dt = art.publishedAt ? new Date(art.publishedAt) : null;
+                        return dt && !Number.isNaN(dt.getTime()) ? (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span>{toPersianDigits(formatDateToJalaliString(dt))}</span>
+                          </>
+                        ) : null;
+                      })()}
                       <span aria-hidden="true"> · </span>
                       <span>{toPersianDigits(art.readTimeMinutes)} دقیقه مطالعه</span>
                     </div>

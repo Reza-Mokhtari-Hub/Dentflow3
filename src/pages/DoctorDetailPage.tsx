@@ -89,23 +89,33 @@ export default function DoctorDetailPage({ slug }: { slug: string }) {
           <div className="space-y-3">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">{doctor.fullName}</h1>
             <p className="text-base font-semibold text-teal-700 dark:text-teal-400">{doctor.specialty}</p>
-            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600 dark:text-slate-300 pt-1">
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <Award className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                <span>شماره نظام پزشکی: {toPersianDigits(doctor.medicalCouncilNumber)}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <Clock className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                <span>{toPersianDigits(doctor.experienceYears)} سال سابقه تخصصی</span>
-              </span>
-            </div>
-            <p className="text-sm text-slate-600 dark:text-slate-400 flex items-start gap-2">
-              <GraduationCap className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0 mt-1" aria-hidden="true" />
-              <span>{doctor.education}</span>
-            </p>
-            <p className="text-sm sm:text-base text-slate-700 dark:text-slate-200 leading-relaxed pt-2">
-              {doctor.bio}
-            </p>
+            {doctor.medicalCouncilNumber || doctor.experienceYears > 0 ? (
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600 dark:text-slate-300 pt-1">
+                {doctor.medicalCouncilNumber ? (
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <Award className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                    <span>شماره نظام پزشکی: {toPersianDigits(doctor.medicalCouncilNumber)}</span>
+                  </span>
+                ) : null}
+                {doctor.experienceYears > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <Clock className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                    <span>{toPersianDigits(doctor.experienceYears)} سال سابقه تخصصی</span>
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+            {doctor.education ? (
+              <p className="text-sm text-slate-600 dark:text-slate-400 flex items-start gap-2">
+                <GraduationCap className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0 mt-1" aria-hidden="true" />
+                <span>{doctor.education}</span>
+              </p>
+            ) : null}
+            {doctor.bio ? (
+              <p className="text-sm sm:text-base text-slate-700 dark:text-slate-200 leading-relaxed pt-2">
+                {doctor.bio}
+              </p>
+            ) : null}
           </div>
 
           <div>
