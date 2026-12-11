@@ -265,8 +265,18 @@ patientRouter.post(
       throw new AppError(400, "INVALID_STATUS", "امکان لغو این نوبت وجود ندارد.");
     }
 
-    const appointmentDate = new Date(`${booking.dateIso}T${booking.timeSlot}:00+03:30`);
-    const hoursDiff = (appointmentDate.getTime() - Date.now()) / (60 * 60 * 1000);
+    const rawSlot = (booking.timeSlot || "").trim().toLowerCase();
+    const hhmm = /^\d{2}:\d{2}$/.test(rawSlot)
+      ? rawSlot
+      : rawSlot === "afternoon"
+        ? "15:00"
+        : rawSlot === "evening"
+          ? "18:00"
+          : "09:00";
+    const appointmentDate = new Date(`${booking.dateIso}T${hhmm}:00+03:30`);
+    const hoursDiff = Number.isNaN(appointmentDate.getTime())
+      ? 0
+      : (appointmentDate.getTime() - Date.now()) / (60 * 60 * 1000);
     if (hoursDiff < 24) {
       throw new AppError(400, "CANCEL_WINDOW_PASSED", "لغو نوبت تنها تا ۲۴ ساعت پیش از زمان نوبت امکان‌پذیر است.");
     }

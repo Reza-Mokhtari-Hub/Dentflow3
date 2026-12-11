@@ -59,6 +59,7 @@ export default function BookingPage() {
   const [email, setEmail] = useState<string>("");
   const [isFirstVisit, setIsFirstVisit] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>("");
+  const [consentAccepted, setConsentAccepted] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(null);
 
@@ -167,7 +168,8 @@ export default function BookingPage() {
       nationalId: cleanNational,
       email: email.trim() || undefined,
       isFirstVisit,
-      notes: notes.trim() || undefined
+      notes: notes.trim() || undefined,
+      consentAccepted
     });
 
     if (!parsed.success) {
@@ -264,38 +266,44 @@ export default function BookingPage() {
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-6 sm:p-8 space-y-8">
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">۱. انتخاب خدمت مورد نظر</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {services.map((srv) => {
-                const active = srv.id === serviceId;
-                return (
-                  <button
-                    key={srv.id}
-                    type="button"
-                    onClick={() => setServiceId(srv.id)}
-                    className={`text-right rounded-xl border p-4 transition-colors flex flex-col justify-between gap-3 ${
-                      active
-                        ? "border-teal-600 bg-teal-50/60 dark:bg-teal-950/30"
-                        : "border-slate-200 dark:border-slate-800 hover:border-teal-400"
-                    }`}
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-teal-700 dark:text-teal-400">
-                          <ServiceIcon name={srv.iconName} className="h-5 w-5" />
-                        </span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                          {toPersianDigits(srv.durationMinutes)} دقیقه
-                        </span>
+            {services.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-6 text-center text-sm text-slate-600 dark:text-slate-400">
+                در حال حاضر خدمتی برای رزرو آنلاین ثبت نشده است. لطفاً با پذیرش کلینیک تماس بگیرید.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {services.map((srv) => {
+                  const active = srv.id === serviceId;
+                  return (
+                    <button
+                      key={srv.id}
+                      type="button"
+                      onClick={() => setServiceId(srv.id)}
+                      className={`text-right rounded-xl border p-4 transition-colors flex flex-col justify-between gap-3 ${
+                        active
+                          ? "border-teal-600 bg-teal-50/60 dark:bg-teal-950/30"
+                          : "border-slate-200 dark:border-slate-800 hover:border-teal-400"
+                      }`}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-teal-700 dark:text-teal-400">
+                            <ServiceIcon name={srv.iconName} className="h-5 w-5" />
+                          </span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                            {toPersianDigits(srv.durationMinutes)} دقیقه
+                          </span>
+                        </div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-white">{srv.title}</div>
                       </div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-white">{srv.title}</div>
-                    </div>
-                    <div className="text-xs font-semibold text-teal-700 dark:text-teal-400 tabular-nums">
-                      از {formatToman(srv.priceFrom)}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                      <div className="text-xs font-semibold text-teal-700 dark:text-teal-400 tabular-nums">
+                        از {formatToman(srv.priceFrom)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
@@ -624,6 +632,21 @@ export default function BookingPage() {
             />
           </div>
 
+          <label className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={consentAccepted}
+              onChange={(e) => setConsentAccepted(e.target.checked)}
+              className="h-4 w-4 rounded accent-teal-600 mt-0.5 shrink-0"
+            />
+            <span>
+              <Link to="/privacy" className="text-teal-700 dark:text-teal-400 underline">قوانین حریم خصوصی</Link>{" "}
+              و{" "}
+              <Link to="/terms" className="text-teal-700 dark:text-teal-400 underline">شرایط نوبت‌دهی</Link>{" "}
+              را مطالعه کرده و می‌پذیرم.
+            </span>
+          </label>
+
           <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
@@ -690,7 +713,7 @@ export default function BookingPage() {
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">پزشک معالج</div>
               <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
-                {confirmedDoctor?.fullName || "پزشک کلینیک"}
+                {confirmedDoctor?.fullName || "پذیرش کلینیک"}
               </div>
             </div>
             <div>

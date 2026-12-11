@@ -18,7 +18,7 @@ import {
   X
 } from "lucide-react";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../lib/api";
-import { formatToman, normalizeIranianPhone, toPersianDigits } from "../../lib/format";
+import { formatTimeSlotLabel, formatToman, normalizeIranianPhone, toPersianDigits } from "../../lib/format";
 import { formatIsoDateTimeToJalali, formatIsoDateToJalali } from "../../lib/jalali";
 import { toast } from "../../lib/toast";
 import { uploadAdminImage } from "../../lib/uploadImage";
@@ -114,7 +114,7 @@ export default function AdminPatientsTab({
   const [formNationalId, setFormNationalId] = useState<string>("");
   const [formEmail, setFormEmail] = useState<string>("");
   const [formAge, setFormAge] = useState<string>("");
-  const [formGender, setFormGender] = useState<"female" | "male">("female");
+  const [formGender, setFormGender] = useState<"female" | "male" | "other">("female");
   const [formBloodType, setFormBloodType] = useState<string>("");
   const [formAllergies, setFormAllergies] = useState<string>("");
   const [formMedications, setFormMedications] = useState<string>("");
@@ -234,14 +234,14 @@ export default function AdminPatientsTab({
     setFormNationalId(p.nationalId || "");
     setFormEmail(p.email || "");
     setFormAge(p.age ? String(p.age) : "");
-    setFormGender(p.gender);
+    setFormGender(p.gender || "female");
     setFormBloodType(p.bloodType || "");
-    setFormAllergies(p.medicalHistory.allergies || "");
-    setFormMedications(p.medicalHistory.medications || "");
-    setFormDiseases((p.medicalHistory.systemicDiseases || []).join("، "));
-    setFormSmoking(p.medicalHistory.smoking);
-    setFormPregnancy(p.medicalHistory.pregnancy);
-    setFormMedNotes(p.medicalHistory.notes || "");
+    setFormAllergies(p.medicalHistory?.allergies || "");
+    setFormMedications(p.medicalHistory?.medications || "");
+    setFormDiseases((p.medicalHistory?.systemicDiseases || []).join("، "));
+    setFormSmoking(Boolean(p.medicalHistory?.smoking));
+    setFormPregnancy(Boolean(p.medicalHistory?.pregnancy));
+    setFormMedNotes(p.medicalHistory?.notes || "");
   };
 
   const handleSavePatient = async (e: FormEvent) => {
@@ -687,7 +687,7 @@ export default function AdminPatientsTab({
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 tabular-nums mt-1">
                 موبایل: {toPersianDigits(p.phone)} · کد ملی:{" "}
                 {p.nationalId ? toPersianDigits(p.nationalId) : "ثبت‌نشده"} · جنسیت:{" "}
-                {p.gender === "female" ? "خانم" : "آقا"}
+                {p.gender === "female" ? "خانم" : p.gender === "male" ? "آقا" : "سایر"}
                 {p.age ? ` · ${toPersianDigits(p.age)} ساله` : ""}
                 {p.bloodType ? ` · گروه خونی ${p.bloodType}` : ""}
               </p>
@@ -698,19 +698,19 @@ export default function AdminPatientsTab({
             <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3">
               <span className="text-slate-500 dark:text-slate-400 block mb-0.5">حساسیت‌ها:</span>
               <span className="font-semibold text-slate-900 dark:text-white">
-                {p.medicalHistory.allergies || "ندارد"}
+                {p.medicalHistory?.allergies || "ندارد"}
               </span>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3">
               <span className="text-slate-500 dark:text-slate-400 block mb-0.5">داروهای مصرفی:</span>
               <span className="font-semibold text-slate-900 dark:text-white">
-                {p.medicalHistory.medications || "ندارد"}
+                {p.medicalHistory?.medications || "ندارد"}
               </span>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3">
               <span className="text-slate-500 dark:text-slate-400 block mb-0.5">بیماری‌های زمینه‌ای:</span>
               <span className="font-semibold text-slate-900 dark:text-white">
-                {p.medicalHistory.systemicDiseases.length > 0
+                {(p.medicalHistory?.systemicDiseases ?? []).length > 0
                   ? p.medicalHistory.systemicDiseases.join("، ")
                   : "ثبت‌نشده"}
               </span>
@@ -1331,7 +1331,7 @@ export default function AdminPatientsTab({
                     className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-xs flex items-center justify-between"
                   >
                     <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
-                      {formatIsoDateToJalali(bk.dateIso)} — {toPersianDigits(bk.timeSlot)}
+                      {formatIsoDateToJalali(bk.dateIso)} — {formatTimeSlotLabel(bk.timeSlot)}
                     </span>
                     <span className="text-slate-500">{bk.trackingCode}</span>
                   </div>
@@ -1438,6 +1438,7 @@ export default function AdminPatientsTab({
           <option value="all">همه مراجعین</option>
           <option value="female">خانم</option>
           <option value="male">آقا</option>
+          <option value="other">سایر</option>
         </select>
         <select
           value={sort}
@@ -1546,11 +1547,12 @@ export default function AdminPatientsTab({
                 <label className="block text-xs font-medium mb-1">جنسیت</label>
                 <select
                   value={formGender}
-                  onChange={(e) => setFormGender(e.target.value as "female" | "male")}
+                  onChange={(e) => setFormGender(e.target.value as "female" | "male" | "other")}
                   className="w-full h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm"
                 >
                   <option value="female">خانم</option>
                   <option value="male">آقا</option>
+                  <option value="other">سایر</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2">

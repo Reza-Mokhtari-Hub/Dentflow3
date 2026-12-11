@@ -238,7 +238,7 @@ export interface PatientRecord {
   nationalId?: string;
   email?: string;
   age?: number;
-  gender: "female" | "male";
+  gender: "female" | "male" | "other";
   bloodType?: string;
   medicalHistory: MedicalHistory;
   dentalChart: DentalChartMap;

@@ -204,6 +204,42 @@ publicRouter.get(
   })
 );
 
+function createClinicFallbackDoctor(defaultSlotMinutes: number) {
+  const step = defaultSlotMinutes || 30;
+  return {
+    id: "any",
+    slug: "any",
+    fullName: "پذیرش کلینیک",
+    specialty: "نوبت عمومی کلینیک",
+    medicalCouncilNumber: "",
+    bio: "",
+    education: "",
+    experienceYears: 0,
+    avatarUrl: "",
+    serviceIds: [],
+    weeklySchedule: [
+      { dayOfWeek: 0, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 1, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 2, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 3, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 4, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 5, enabled: true, startTime: "09:00", endTime: "15:00", slotDurationMinutes: step },
+      { dayOfWeek: 6, enabled: false, startTime: "09:00", endTime: "13:00", slotDurationMinutes: step }
+    ],
+    daysOff: [],
+    active: true
+  };
+}
+
+function normalizeSlotTimeForCompare(timeSlot: string): string {
+  const s = (timeSlot || "").trim().toLowerCase();
+  if (/^\d{2}:\d{2}$/.test(s)) return s;
+  if (s === "morning") return "09:00";
+  if (s === "afternoon") return "15:00";
+  if (s === "evening") return "18:00";
+  return "09:00";
+}
+
 publicRouter.get(
   "/public/availability",
   asyncHandler(async (req, res) => {
@@ -230,6 +266,17 @@ publicRouter.get(
     }
 
     if (candidateDoctors.length === 0) {
+      if (!doctorId || doctorId === "any") {
+        const fallbackDoc = createClinicFallbackDoctor(scheduleSettings.defaultSlotDurationMinutes);
+        const availability = computeDayAvailability({
+          dateIso,
+          doctor: fallbackDoc,
+          scheduleSettings,
+          existingBookings
+        });
+        res.json({ data: { ...availability, resolvedDoctorId: "any" } });
+        return;
+      }
       throw new AppError(404, "DOCTOR_NOT_FOUND", "پزشک فعالی برای این خدمت یافت نشد.");
     }
 
@@ -312,17 +359,21 @@ publicRouter.post(
 
     let chosenDoctor = doctors.find((d) => d.id === input.doctorId);
     if (input.doctorId === "any") {
-      const eligible = doctors.filter((d) => d.serviceIds.includes(service.id));
-      const pool = eligible.length > 0 ? eligible : doctors;
-      chosenDoctor = pool.find((doc) => {
-        const av = computeDayAvailability({
-          dateIso: input.dateIso,
-          doctor: doc,
-          scheduleSettings,
-          existingBookings
+      if (doctors.length === 0) {
+        chosenDoctor = createClinicFallbackDoctor(scheduleSettings.defaultSlotDurationMinutes);
+      } else {
+        const eligible = doctors.filter((d) => d.serviceIds.includes(service.id));
+        const pool = eligible.length > 0 ? eligible : doctors;
+        chosenDoctor = pool.find((doc) => {
+          const av = computeDayAvailability({
+            dateIso: input.dateIso,
+            doctor: doc,
+            scheduleSettings,
+            existingBookings
+          });
+          return av.slots.some((s) => s.time === input.timeSlot && s.available);
         });
-        return av.slots.some((s) => s.time === input.timeSlot && s.available);
-      });
+      }
     }
 
     if (!chosenDoctor) {
@@ -397,13 +448,13 @@ publicRouter.post(
     }
     const [service, doctor] = await Promise.all([
       getServiceBySlugOrId(booking.serviceId),
-      getDoctorBySlugOrId(booking.doctorId)
+      booking.doctorId === "any" ? Promise.resolve(null) : getDoctorBySlugOrId(booking.doctorId)
     ]);
     res.json({
       data: {
         ...booking,
         serviceTitle: service?.title || "خدمت دندانپزشکی",
-        doctorName: doctor?.fullName || "پزشک کلینیک"
+        doctorName: doctor?.fullName || "پذیرش کلینیک"
       }
     });
   })
@@ -425,8 +476,11 @@ publicRouter.post(
       throw new AppError(400, "ALREADY_COMPLETED", "امکان لغو نوبت انجام‌شده وجود ندارد.");
     }
 
-    const appointmentDate = new Date(`${booking.dateIso}T${booking.timeSlot}:00+03:30`);
-    const hoursDiff = (appointmentDate.getTime() - Date.now()) / (60 * 60 * 1000);
+    const hhmm = normalizeSlotTimeForCompare(booking.timeSlot);
+    const appointmentDate = new Date(`${booking.dateIso}T${hhmm}:00+03:30`);
+    const hoursDiff = Number.isNaN(appointmentDate.getTime())
+      ? 0
+      : (appointmentDate.getTime() - Date.now()) / (60 * 60 * 1000);
     if (hoursDiff < 24) {
       throw new AppError(400, "CANCEL_WINDOW_PASSED", "لغو آنلاین نوبت تنها تا ۲۴ ساعت پیش از زمان نوبت امکان‌پذیر است. لطفاً با پذیرش تماس بگیرید.");
     }

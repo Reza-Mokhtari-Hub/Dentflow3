@@ -38,21 +38,14 @@ import { ServiceModel } from "./models/Service";
 import { StaffUserModel } from "./models/StaffUser";
 import { TestimonialModel } from "./models/Testimonial";
 import { TransactionModel } from "./models/Transaction";
+import { CLINIC_IMAGES } from "../src/lib/images";
+import { toEnglishDigits, normalizeIranianPhone } from "../src/lib/format";
+import { parseFlexibleDateToIso, parseFlexibleDateToIsoTimestamp } from "../src/lib/jalali";
 import {
   createInitialAdminUser,
-  createSeedBookings,
   DEFAULT_AI_SETTINGS,
   DEFAULT_SCHEDULE_SETTINGS,
-  DEFAULT_SITE_SETTINGS,
-  SEED_ARTICLES,
-  SEED_DOCTORS,
-  SEED_FAQS,
-  SEED_GALLERY,
-  SEED_INVOICES,
-  SEED_PATIENTS,
-  SEED_SERVICES,
-  SEED_TESTIMONIALS,
-  SEED_TRANSACTIONS
+  DEFAULT_SITE_SETTINGS
 } from "./seed";
 import { getTodayIsoTehran } from "./services/availability";
 
@@ -99,6 +92,7 @@ interface MemoryDatabase {
 const globalForStore = globalThis as typeof globalThis & {
   __dentflowMemoryStore?: MemoryDatabase;
   __dentflowSeedPromise?: Promise<void>;
+  __dentflowMemSeedPromise?: Promise<void>;
 };
 
 function createEmptyMemoryStore(): MemoryDatabase {
@@ -142,12 +136,347 @@ function stripMongoFields<T extends Record<string, unknown>>(doc: T): T {
   return copy as T;
 }
 
+function makeAsciiSlug(raw: unknown, prefix: string, fallbackSeed: string): string {
+  const base = toEnglishDigits(String(raw ?? ""))
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (base.length >= 2) return base.slice(0, 80);
+  const hash = crypto.createHash("md5").update(fallbackSeed).digest("hex").slice(0, 8);
+  return `${prefix}-${hash}`;
+}
+
+function parsePriceNumber(val: unknown): number {
+  if (typeof val === "number" && Number.isFinite(val)) return Math.max(0, Math.round(val));
+  const ascii = toEnglishDigits(String(val ?? "")).replace(/[^\d]/g, "");
+  if (!ascii) return 0;
+  return Math.max(0, Number(ascii) || 0);
+}
+
+function parseReadTimeMinutes(val: unknown): number {
+  if (typeof val === "number" && Number.isFinite(val) && val > 0) return Math.round(val);
+  const ascii = toEnglishDigits(String(val ?? ""));
+  const parsed = parseInt(ascii, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(60, parsed) : 5;
+}
+
+function normalizeSiteSettingsRecord(raw: unknown): SiteSettings {
+  const src = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const defaults = structuredClone(DEFAULT_SITE_SETTINGS);
+  const rawPhone = String(src.phone ?? defaults.phone);
+  const derivedPhoneRaw =
+    String(src.phoneRaw ?? "").trim() || toEnglishDigits(rawPhone).replace(/[^\d+]/g, "") || defaults.phoneRaw;
+
+  const rawSocial = (src.socialLinks && typeof src.socialLinks === "object" ? src.socialLinks : {}) as Record<
+    string,
+    unknown
+  >;
+  const rawLegal = (src.legalPages && typeof src.legalPages === "object" ? src.legalPages : {}) as Record<
+    string,
+    unknown
+  >;
+  const rawNotif = (
+    src.notificationTemplates && typeof src.notificationTemplates === "object" ? src.notificationTemplates : {}
+  ) as Record<string, unknown>;
+
+  return {
+    ...defaults,
+    clinicName: String(src.clinicName || src.name || defaults.clinicName),
+    tagline: String(src.tagline ?? defaults.tagline),
+    logoUrl: typeof src.logoUrl === "string" ? src.logoUrl : defaults.logoUrl,
+    phone: rawPhone,
+    phoneRaw: derivedPhoneRaw,
+    emergencyPhone: String(src.emergencyPhone ?? defaults.emergencyPhone),
+    emergencyBannerEnabled:
+      typeof src.emergencyBannerEnabled === "boolean" ? src.emergencyBannerEnabled : defaults.emergencyBannerEnabled,
+    emergencyBannerText: String(src.emergencyBannerText ?? defaults.emergencyBannerText),
+    email: String(src.email ?? defaults.email),
+    address: String(src.address ?? defaults.address),
+    latitude: typeof src.latitude === "number" && Number.isFinite(src.latitude) ? src.latitude : defaults.latitude,
+    longitude: typeof src.longitude === "number" && Number.isFinite(src.longitude) ? src.longitude : defaults.longitude,
+    workingHoursText: String(src.workingHoursText ?? src.workingHours ?? defaults.workingHoursText),
+    workingHoursStructured: Array.isArray(src.workingHoursStructured)
+      ? (src.workingHoursStructured as SiteSettings["workingHoursStructured"])
+      : defaults.workingHoursStructured,
+    socialLinks: {
+      instagram: String(rawSocial.instagram ?? src.instagram ?? defaults.socialLinks.instagram ?? ""),
+      telegram: String(rawSocial.telegram ?? src.telegram ?? defaults.socialLinks.telegram ?? ""),
+      whatsapp: String(rawSocial.whatsapp ?? src.whatsapp ?? defaults.socialLinks.whatsapp ?? ""),
+      bale: rawSocial.bale ? String(rawSocial.bale) : undefined,
+      eitaa: rawSocial.eitaa ? String(rawSocial.eitaa) : undefined
+    },
+    heroHeadline: String(src.heroHeadline || src.heroTitle || defaults.heroHeadline),
+    heroSubheadline: String(src.heroSubheadline || src.heroSubtitle || defaults.heroSubheadline),
+    heroBadgeText: String(src.heroBadgeText ?? defaults.heroBadgeText),
+    heroRatingText: String(src.heroRatingText ?? defaults.heroRatingText),
+    aboutStory: String(src.aboutStory ?? defaults.aboutStory),
+    aboutValues: Array.isArray(src.aboutValues) ? src.aboutValues.map(String) : defaults.aboutValues,
+    sterilizationProtocol: String(src.sterilizationProtocol ?? defaults.sterilizationProtocol),
+    equipmentHighlights: Array.isArray(src.equipmentHighlights)
+      ? src.equipmentHighlights.map(String)
+      : defaults.equipmentHighlights,
+    trustStats: Array.isArray(src.trustStats)
+      ? (src.trustStats as SiteSettings["trustStats"])
+      : defaults.trustStats,
+    installmentMinDownPaymentPercent:
+      typeof src.installmentMinDownPaymentPercent === "number"
+        ? src.installmentMinDownPaymentPercent
+        : defaults.installmentMinDownPaymentPercent,
+    installmentMaxMonths:
+      typeof src.installmentMaxMonths === "number" ? src.installmentMaxMonths : defaults.installmentMaxMonths,
+    installmentMonthlyInterestPercent:
+      typeof src.installmentMonthlyInterestPercent === "number"
+        ? src.installmentMonthlyInterestPercent
+        : defaults.installmentMonthlyInterestPercent,
+    installmentDescription: String(src.installmentDescription ?? defaults.installmentDescription),
+    insurances: Array.isArray(src.insurances) ? (src.insurances as SiteSettings["insurances"]) : defaults.insurances,
+    legalPages: {
+      privacyHtml: String(rawLegal.privacyHtml ?? defaults.legalPages.privacyHtml),
+      termsHtml: String(rawLegal.termsHtml ?? defaults.legalPages.termsHtml)
+    },
+    trustBadgeHtml: String(src.trustBadgeHtml ?? defaults.trustBadgeHtml),
+    notificationTemplates: {
+      bookingConfirmed: String(rawNotif.bookingConfirmed ?? defaults.notificationTemplates.bookingConfirmed),
+      bookingReminder: String(rawNotif.bookingReminder ?? defaults.notificationTemplates.bookingReminder),
+      bookingCancelled: String(rawNotif.bookingCancelled ?? defaults.notificationTemplates.bookingCancelled),
+      otpMessage: String(rawNotif.otpMessage ?? defaults.notificationTemplates.otpMessage)
+    }
+  };
+}
+
+function normalizeAiSettingsRecord(raw: unknown): AiSettings {
+  const src = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const defaults = structuredClone(DEFAULT_AI_SETTINGS);
+  return {
+    enabled: typeof src.enabled === "boolean" ? src.enabled : defaults.enabled,
+    assistantName: String(src.assistantName ?? defaults.assistantName),
+    greeting: String(src.greeting ?? defaults.greeting),
+    systemPrompt: String(src.systemPrompt ?? defaults.systemPrompt),
+    quickReplies: Array.isArray(src.quickReplies) ? src.quickReplies.map(String) : defaults.quickReplies
+  };
+}
+
+function normalizePatientRecord(rawDoc: Record<string, unknown>): PatientRecord {
+  const base = stripMongoFields(rawDoc);
+  const patId = String(base.id || generateId("pat"));
+  const rawNat = typeof base.nationalId === "string" ? toEnglishDigits(base.nationalId).trim() : "";
+  const nationalId = rawNat.length > 0 ? rawNat : undefined;
+
+  const rawGender = String(base.gender || "female").toLowerCase();
+  const gender: PatientRecord["gender"] =
+    rawGender === "male" ? "male" : rawGender === "other" ? "other" : "female";
+
+  const rawMh =
+    base.medicalHistory && typeof base.medicalHistory === "object"
+      ? (base.medicalHistory as Record<string, unknown>)
+      : {};
+  const legacyNote = [base.history, base.notes, rawMh.notes].filter((x) => typeof x === "string" && x.trim()).join("\n");
+
+  const medicalHistory: PatientRecord["medicalHistory"] = {
+    allergies: String(rawMh.allergies ?? ""),
+    medications: String(rawMh.medications ?? ""),
+    systemicDiseases: Array.isArray(rawMh.systemicDiseases) ? rawMh.systemicDiseases.map(String) : [],
+    smoking: Boolean(rawMh.smoking),
+    pregnancy: Boolean(rawMh.pregnancy),
+    ...(legacyNote ? { notes: legacyNote } : {})
+  };
+
+  const rawChat = Array.isArray(base.chat) ? base.chat : [];
+  const chat: PatientRecord["chat"] = rawChat.map((m, idx) => {
+    const msg = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
+    const senderRaw = String(msg.sender || "clinic").toLowerCase();
+    const sender: "patient" | "clinic" = senderRaw === "patient" ? "patient" : "clinic";
+    const subjectStr = typeof msg.subject === "string" && msg.subject.trim() ? `${msg.subject.trim()}: ` : "";
+    const text = String(msg.text ?? msg.message ?? "");
+    const createdAt = msg.createdAt
+      ? parseFlexibleDateToIsoTimestamp(msg.createdAt)
+      : parseFlexibleDateToIsoTimestamp(msg.date);
+    const read = typeof msg.read === "boolean" ? msg.read : msg.status !== "unread";
+    return {
+      id: String(msg.id || `ch-${idx}-${patId}`),
+      sender,
+      text: text.startsWith(subjectStr) ? text : `${subjectStr}${text}`,
+      createdAt,
+      read
+    };
+  });
+
+  const phoneClean = normalizeIranianPhone(String(base.phone || "")) || String(base.phone || "");
+
+  return {
+    id: patId,
+    fullName: String(base.fullName || base.name || "بیمار"),
+    phone: phoneClean,
+    ...(nationalId ? { nationalId } : {}),
+    ...(typeof base.email === "string" && base.email.trim() ? { email: base.email.trim().toLowerCase() } : {}),
+    ...(typeof base.age === "number" && Number.isFinite(base.age) ? { age: base.age } : {}),
+    gender,
+    ...(typeof base.bloodType === "string" && base.bloodType.trim() ? { bloodType: base.bloodType.trim() } : {}),
+    medicalHistory,
+    dentalChart: migrateUniversalToFdi(
+      (base.dentalChart && typeof base.dentalChart === "object" ? base.dentalChart : {}) as Record<string, never>
+    ),
+    treatmentPlan: Array.isArray(base.treatmentPlan)
+      ? (base.treatmentPlan as PatientRecord["treatmentPlan"])
+      : [],
+    visitNotes: Array.isArray(base.visitNotes) ? (base.visitNotes as PatientRecord["visitNotes"]) : [],
+    prescriptions: Array.isArray(base.prescriptions)
+      ? (base.prescriptions as PatientRecord["prescriptions"])
+      : [],
+    documents: Array.isArray(base.documents) ? (base.documents as PatientRecord["documents"]) : [],
+    chat,
+    createdAt: base.createdAt ? parseFlexibleDateToIsoTimestamp(base.createdAt) : undefined,
+    updatedAt: base.updatedAt ? parseFlexibleDateToIsoTimestamp(base.updatedAt) : undefined
+  };
+}
+
+function buildBookingSlotKey(doctorId: string, dateIso: string, timeSlot: string, status: string): string | undefined {
+  if (status === "cancelled") return undefined;
+  if (!doctorId || !dateIso || !/^\d{2}:\d{2}$/.test(timeSlot)) return undefined;
+  return `${doctorId}|${dateIso}|${timeSlot}`;
+}
+
+function normalizeBookingRecord(rawDoc: Record<string, unknown>): BookingItem & { slotKey?: string } {
+  const base = stripMongoFields(rawDoc);
+  const bkId = String(base.id || generateId("bk"));
+  const rawCode = String(base.trackingCode || (bkId.toUpperCase().startsWith("DF-") ? bkId : "")).trim().toUpperCase();
+  const trackingCode = rawCode || `DF-${crypto.createHash("md5").update(bkId).digest("hex").slice(0, 6).toUpperCase()}`;
+  const dateIso = parseFlexibleDateToIso(base.dateIso ?? base.date ?? base.createdAt);
+  const timeSlot = String(base.timeSlot || "09:00");
+  const doctorId = String(base.doctorId || "any");
+  const status = (String(base.status || "pending") as BookingItem["status"]) || "pending";
+  const rawNat = typeof base.nationalId === "string" ? toEnglishDigits(base.nationalId).trim() : "";
+  const phoneClean = normalizeIranianPhone(String(base.phone || "")) || String(base.phone || "");
+  const slotKey = buildBookingSlotKey(doctorId, dateIso, timeSlot, status);
+
+  return {
+    id: bkId,
+    trackingCode,
+    serviceId: String(base.serviceId || "general"),
+    doctorId,
+    dateIso,
+    timeSlot,
+    ...(slotKey ? { slotKey } : {}),
+    fullName: String(base.fullName || base.name || "مراجع"),
+    phone: phoneClean,
+    ...(rawNat ? { nationalId: rawNat } : {}),
+    ...(typeof base.email === "string" && base.email.trim() ? { email: base.email.trim().toLowerCase() } : {}),
+    isFirstVisit: typeof base.isFirstVisit === "boolean" ? base.isFirstVisit : true,
+    ...(typeof base.notes === "string" && base.notes.trim() ? { notes: base.notes.trim() } : {}),
+    status,
+    ...(typeof (base.adminNote ?? base.adminComment) === "string" && String(base.adminNote ?? base.adminComment).trim()
+      ? { adminNote: String(base.adminNote ?? base.adminComment).trim() }
+      : {}),
+    ...(typeof base.patientId === "string" && base.patientId.trim() ? { patientId: base.patientId.trim() } : {}),
+    createdAt: parseFlexibleDateToIsoTimestamp(base.createdAt),
+    ...(base.updatedAt ? { updatedAt: parseFlexibleDateToIsoTimestamp(base.updatedAt) } : {})
+  };
+}
+
+function normalizeServiceRecord(rawDoc: Record<string, unknown>, idx = 0): ServiceItem {
+  const base = stripMongoFields(rawDoc);
+  const id = String(base.id || generateId("srv"));
+  const title = String(base.title || "خدمت دندانپزشکی");
+  const slug = makeAsciiSlug(base.slug || id, "srv", `${id}-${title}`);
+  const shortDescription = String(base.shortDescription || base.description || title);
+  const fullDescription = String(base.fullDescription || base.details || base.description || shortDescription);
+  return {
+    id,
+    slug,
+    title,
+    shortDescription,
+    fullDescription,
+    iconName: String(base.iconName || "ShieldCheck"),
+    coverImage: String(base.coverImage || base.imageUrl || CLINIC_IMAGES.dentalExam),
+    priceFrom: parsePriceNumber(base.priceFrom ?? base.priceEst ?? 0),
+    ...(base.priceTo !== undefined ? { priceTo: parsePriceNumber(base.priceTo) } : {}),
+    durationMinutes: Number(base.durationMinutes) || 30,
+    sessionsCount: String(base.sessionsCount || "طبق معاینه"),
+    recoveryTime: String(base.recoveryTime || "مطابق دستور پزشک"),
+    idealFor: Array.isArray(base.idealFor) ? base.idealFor.map(String) : [],
+    steps: Array.isArray(base.steps) ? (base.steps as ServiceItem["steps"]) : [],
+    faqs: Array.isArray(base.faqs) ? (base.faqs as ServiceItem["faqs"]) : [],
+    active: base.active !== false,
+    order: typeof base.order === "number" ? base.order : idx + 1
+  };
+}
+
+function normalizeDoctorRecord(rawDoc: Record<string, unknown>): DoctorItem {
+  const base = stripMongoFields(rawDoc);
+  const id = String(base.id || generateId("doc"));
+  const fullName = String(base.fullName || base.name || "پزشک کلینیک");
+  return {
+    id,
+    slug: makeAsciiSlug(base.slug || id, "doc", `${id}-${fullName}`),
+    fullName,
+    specialty: String(base.specialty || "جراح و دندانپزشک"),
+    medicalCouncilNumber: String(base.medicalCouncilNumber || ""),
+    bio: String(base.bio || ""),
+    education: String(base.education || ""),
+    experienceYears: Number(base.experienceYears) || 0,
+    avatarUrl: String(base.avatarUrl || base.imageUrl || CLINIC_IMAGES.teamAtWork),
+    serviceIds: Array.isArray(base.serviceIds) ? base.serviceIds.map(String) : [],
+    weeklySchedule: Array.isArray(base.weeklySchedule) ? (base.weeklySchedule as DoctorItem["weeklySchedule"]) : [],
+    daysOff: Array.isArray(base.daysOff) ? base.daysOff.map(String) : [],
+    active: base.active !== false
+  };
+}
+
+function normalizeArticleRecord(rawDoc: Record<string, unknown>): ArticleItem {
+  const base = stripMongoFields(rawDoc);
+  const id = String(base.id || generateId("art"));
+  const title = String(base.title || "مقاله علمی");
+  return {
+    id,
+    slug: makeAsciiSlug(base.slug || `art-${id}`, "art", `${id}-${title}`),
+    title,
+    excerpt: String(base.excerpt || ""),
+    content: String(base.content || ""),
+    category: String(base.category || "سلامت دهان"),
+    tags: Array.isArray(base.tags) ? base.tags.map(String) : [],
+    coverImage: String(base.coverImage || base.imageUrl || CLINIC_IMAGES.smileWhite),
+    readTimeMinutes: parseReadTimeMinutes(base.readTimeMinutes ?? base.readTime),
+    status: (String(base.status || "published") as ArticleItem["status"]) || "published",
+    publishedAt: parseFlexibleDateToIsoTimestamp(base.publishedAt ?? base.date ?? base.createdAt),
+    authorName: String(base.authorName || "تیم علمی کلینیک"),
+    ...(typeof base.seoTitle === "string" && base.seoTitle ? { seoTitle: base.seoTitle } : {}),
+    ...(typeof base.seoDescription === "string" && base.seoDescription ? { seoDescription: base.seoDescription } : {}),
+    featured: Boolean(base.featured)
+  };
+}
+
+function normalizeTransactionRecord(rawDoc: Record<string, unknown>): TransactionItem {
+  const base = stripMongoFields(rawDoc);
+  const id = String(base.id || generateId("tx"));
+  return {
+    id,
+    type: base.type === "expense" ? "expense" : "income",
+    amount: Number(base.amount) || 0,
+    category: String(base.category || "خدمات درمانی"),
+    dateIso: parseFlexibleDateToIso(base.dateIso ?? base.date ?? base.createdAt),
+    description: String(base.description || ""),
+    paymentMethod: (String(base.paymentMethod || "card") as TransactionItem["paymentMethod"]) || "card",
+    ...(base.chequeSayad ? { chequeSayad: String(base.chequeSayad) } : {}),
+    ...(base.chequeDueDateIso ? { chequeDueDateIso: String(base.chequeDueDateIso) } : {}),
+    ...(base.patientId ? { patientId: String(base.patientId) } : {}),
+    ...(base.invoiceId ? { invoiceId: String(base.invoiceId) } : {}),
+    createdAt: base.createdAt ? parseFlexibleDateToIsoTimestamp(base.createdAt) : undefined
+  };
+}
+
 export async function migrateLegacyDataIfPresent(): Promise<void> {
   if (!isDbConnected() || !mongoose.connection.db) return;
   const db = mongoose.connection.db;
 
   try {
-    // 1. Backfill missing `id` from `_id` on existing collections
+    // 0. Drop obsolete strict index from BookingModel if left over from an earlier deployment
+    await BookingModel.collection.dropIndex("doctorId_1_dateIso_1_timeSlot_1").catch(() => {});
+
+    // Clean empty string nationalId values that collide on sparse unique indexes
+    await PatientModel.updateMany({ nationalId: "" }, { $unset: { nationalId: 1 } }).catch(() => {});
+    await BookingModel.updateMany({ nationalId: "" }, { $unset: { nationalId: 1 } }).catch(() => {});
+
+    // 1. Backfill missing `id` from `_id` on existing normalized collections
     const modelsToBackfill: mongoose.Model<any>[] = [
       PatientModel,
       BookingModel,
@@ -170,26 +499,113 @@ export async function migrateLegacyDataIfPresent(): Promise<void> {
       }
     }
 
-    // 2. Check for legacy monolithic clinic state collections
+    // 2. Migrate legacy `uploaded_images` collection if present
     const collections = await db.listCollections().toArray();
+    const uploadedCol = collections.find((c) => /^uploaded_?images?$/i.test(c.name));
+    if (uploadedCol) {
+      const legacyImages = await db.collection(uploadedCol.name).find({}).toArray();
+      for (const rawImg of legacyImages) {
+        const fileName = String(rawImg.fileName || rawImg.filename || rawImg.name || rawImg.id || "");
+        if (!fileName) continue;
+        const exists = await ImageAssetModel.findOne({ fileName }).lean();
+        if (!exists && rawImg.data) {
+          let buf: Buffer | null = null;
+          if (Buffer.isBuffer(rawImg.data)) {
+            buf = rawImg.data;
+          } else if (rawImg.data?.buffer) {
+            buf = Buffer.from(rawImg.data.buffer);
+          } else if (typeof rawImg.data === "string") {
+            const cleaned = rawImg.data.replace(/^data:[^;]+;base64,/, "");
+            buf = Buffer.from(cleaned, "base64");
+          }
+          if (buf && buf.length > 0) {
+            await ImageAssetModel.findOneAndUpdate(
+              { fileName },
+              {
+                $setOnInsert: {
+                  fileName,
+                  mimeType: String(rawImg.mimeType || rawImg.contentType || "image/png"),
+                  data: buf,
+                  size: Number(rawImg.size || buf.length)
+                }
+              },
+              { upsert: true }
+            ).catch(() => {});
+          }
+        }
+      }
+    }
+
+    // 3. Migrate legacy monolithic clinic state (`clinic_state`)
     const legacyCol = collections.find((c) =>
       /^(clinic_?states?|clinicstate|dentflow_?state)$/i.test(c.name)
     );
 
     if (legacyCol) {
       const legacyDoc = await db.collection(legacyCol.name).findOne({});
+      const migrationMarker = await ConfigModel.findOne({ key: "_legacy_v2_migrated" }).lean();
+      const firstRunV2 = !migrationMarker;
+
       if (legacyDoc) {
-        console.log(`[DentFlow Migration] Detected legacy clinic state in "${legacyCol.name}". Preserving data...`);
+        console.log(`[DentFlow Migration] Reading legacy clinic state from "${legacyCol.name}" (firstRunV2=${firstRunV2})...`);
+
+        // Admin credentials from legacy clinic_state
+        if (legacyDoc.adminCredentials && typeof legacyDoc.adminCredentials === "object") {
+          const creds = legacyDoc.adminCredentials as Record<string, unknown>;
+          const uname = String(creds.username || "").trim().toLowerCase();
+          const pHash = String(creds.passwordHash || "").trim();
+          if (uname && pHash) {
+            await StaffUserModel.findOneAndUpdate(
+              { username: uname },
+              {
+                $setOnInsert: {
+                  id: generateId("staff"),
+                  username: uname,
+                  passwordHash: pHash,
+                  fullName: "مدیر کلینیک",
+                  role: "admin",
+                  active: true,
+                  mustChangePassword: false
+                }
+              },
+              { upsert: true }
+            ).catch(() => {});
+          }
+        }
+
+        if (Array.isArray(legacyDoc.staffUsers)) {
+          for (const rawStaff of legacyDoc.staffUsers) {
+            const st = rawStaff as Record<string, unknown>;
+            const uname = String(st.username || "").trim().toLowerCase();
+            if (!uname) continue;
+            await StaffUserModel.findOneAndUpdate(
+              { username: uname },
+              {
+                $setOnInsert: {
+                  id: String(st.id || generateId("staff")),
+                  username: uname,
+                  passwordHash: String(st.passwordHash || ""),
+                  fullName: String(st.fullName || uname),
+                  role: (st.role as StaffUser["role"]) || "admin",
+                  doctorId: st.doctorId ? String(st.doctorId) : undefined,
+                  active: st.active !== false,
+                  mustChangePassword: Boolean(st.mustChangePassword)
+                }
+              },
+              { upsert: true }
+            ).catch(() => {});
+          }
+        }
 
         if (Array.isArray(legacyDoc.patients) && legacyDoc.patients.length > 0) {
           for (const rawPat of legacyDoc.patients) {
-            const patId = String(rawPat.id || rawPat._id || generateId("pat"));
-            const exists = await PatientModel.findOne({ $or: [{ id: patId }, { phone: rawPat.phone }] });
+            const normalized = normalizePatientRecord(rawPat as Record<string, unknown>);
+            const matchFilter: Record<string, unknown>[] = [{ id: normalized.id }];
+            if (normalized.phone) matchFilter.push({ phone: normalized.phone });
+            const exists = await PatientModel.findOne({ $or: matchFilter }).lean();
             if (!exists) {
-              await PatientModel.create({
-                ...rawPat,
-                id: patId,
-                dentalChart: migrateUniversalToFdi(rawPat.dentalChart || {})
+              await PatientModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping patient "${normalized.id}":`, (err as Error).message);
               });
             }
           }
@@ -197,131 +613,218 @@ export async function migrateLegacyDataIfPresent(): Promise<void> {
 
         if (Array.isArray(legacyDoc.bookings) && legacyDoc.bookings.length > 0) {
           for (const rawBk of legacyDoc.bookings) {
-            const bkId = String(rawBk.id || rawBk._id || generateId("bk"));
-            const exists = await BookingModel.findOne({ $or: [{ id: bkId }, { trackingCode: rawBk.trackingCode }] });
+            const normalized = normalizeBookingRecord(rawBk as Record<string, unknown>);
+            const exists = await BookingModel.findOne({
+              $or: [{ id: normalized.id }, { trackingCode: normalized.trackingCode }]
+            }).lean();
             if (!exists) {
-              await BookingModel.create({ ...rawBk, id: bkId });
+              await BookingModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping booking "${normalized.id}":`, (err as Error).message);
+              });
+            } else if (firstRunV2 && (!exists.dateIso || String(exists.dateIso).startsWith("140"))) {
+              await BookingModel.updateOne(
+                { id: exists.id },
+                {
+                  $set: {
+                    dateIso: normalized.dateIso,
+                    trackingCode: normalized.trackingCode,
+                    adminNote: normalized.adminNote ?? exists.adminNote
+                  }
+                }
+              ).catch(() => {});
             }
           }
         }
 
         if (Array.isArray(legacyDoc.transactions) && legacyDoc.transactions.length > 0) {
           for (const rawTx of legacyDoc.transactions) {
-            const txId = String(rawTx.id || rawTx._id || generateId("tx"));
-            const exists = await TransactionModel.findOne({ id: txId });
+            const normalized = normalizeTransactionRecord(rawTx as Record<string, unknown>);
+            const exists = await TransactionModel.findOne({ id: normalized.id }).lean();
             if (!exists) {
-              await TransactionModel.create({ ...rawTx, id: txId });
+              await TransactionModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping tx "${normalized.id}":`, (err as Error).message);
+              });
             }
           }
         }
 
         if (Array.isArray(legacyDoc.invoices) && legacyDoc.invoices.length > 0) {
           for (const rawInv of legacyDoc.invoices) {
-            const invId = String(rawInv.id || rawInv._id || generateId("inv"));
-            const exists = await InvoiceModel.findOne({ id: invId });
+            const invObj = rawInv as Record<string, unknown>;
+            const invId = String(invObj.id || invObj._id || generateId("inv"));
+            const exists = await InvoiceModel.findOne({ id: invId }).lean();
             if (!exists) {
-              await InvoiceModel.create({ ...rawInv, id: invId });
+              await InvoiceModel.create({ ...invObj, id: invId, patientId: String(invObj.patientId || "") }).catch(
+                () => {}
+              );
             }
           }
         }
 
         if (Array.isArray(legacyDoc.messages) && legacyDoc.messages.length > 0) {
           for (const rawMsg of legacyDoc.messages) {
-            const msgId = String(rawMsg.id || rawMsg._id || generateId("msg"));
-            const exists = await ContactMessageModel.findOne({ id: msgId });
+            const msgObj = rawMsg as Record<string, unknown>;
+            const msgId = String(msgObj.id || msgObj._id || generateId("msg"));
+            const exists = await ContactMessageModel.findOne({ id: msgId }).lean();
             if (!exists) {
-              await ContactMessageModel.create({ ...rawMsg, id: msgId });
+              const rawStatus = String(msgObj.status || "unread");
+              const status = rawStatus === "replied" ? "read" : rawStatus === "archived" ? "archived" : "unread";
+              await ContactMessageModel.create({
+                id: msgId,
+                name: String(msgObj.name || "کاربر"),
+                phone: String(msgObj.phone || ""),
+                ...(msgObj.email ? { email: String(msgObj.email) } : {}),
+                subject: String(msgObj.subject || "پیام از فرم تماس"),
+                message: String(msgObj.message || ""),
+                status,
+                ...(msgObj.adminReply ? { adminReply: String(msgObj.adminReply) } : {}),
+                createdAt: parseFlexibleDateToIsoTimestamp(msgObj.createdAt ?? msgObj.date)
+              }).catch(() => {});
             }
           }
         }
 
         if (Array.isArray(legacyDoc.services) && legacyDoc.services.length > 0) {
-          for (const srv of legacyDoc.services) {
-            const srvId = String(srv.id || srv._id || generateId("srv"));
-            const exists = await ServiceModel.findOne({ $or: [{ id: srvId }, { slug: srv.slug }] });
+          for (let i = 0; i < legacyDoc.services.length; i++) {
+            const normalized = normalizeServiceRecord(legacyDoc.services[i] as Record<string, unknown>, i);
+            const exists = await ServiceModel.findOne({
+              $or: [{ id: normalized.id }, { slug: normalized.slug }]
+            }).lean();
             if (!exists) {
-              await ServiceModel.create({ ...srv, id: srvId });
+              await ServiceModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping service "${normalized.id}":`, (err as Error).message);
+              });
             }
           }
         }
 
         if (Array.isArray(legacyDoc.doctors) && legacyDoc.doctors.length > 0) {
-          for (const doc of legacyDoc.doctors) {
-            const docId = String(doc.id || doc._id || generateId("doc"));
-            const exists = await DoctorModel.findOne({ $or: [{ id: docId }, { slug: doc.slug }] });
+          for (const rawDoc of legacyDoc.doctors) {
+            const normalized = normalizeDoctorRecord(rawDoc as Record<string, unknown>);
+            const exists = await DoctorModel.findOne({
+              $or: [{ id: normalized.id }, { slug: normalized.slug }]
+            }).lean();
             if (!exists) {
-              await DoctorModel.create({ ...doc, id: docId });
+              await DoctorModel.create(normalized).catch(() => {});
             }
           }
         }
 
         const articlesArray = legacyDoc.articles || legacyDoc.blogPosts;
         if (Array.isArray(articlesArray) && articlesArray.length > 0) {
-          for (const art of articlesArray) {
-            const artId = String(art.id || art._id || generateId("art"));
-            const artTitle = art.title || "";
-            const exists = await ArticleModel.findOne({ $or: [{ id: artId }, { title: artTitle }] });
+          for (const rawArt of articlesArray) {
+            const normalized = normalizeArticleRecord(rawArt as Record<string, unknown>);
+            const exists = await ArticleModel.findOne({
+              $or: [{ id: normalized.id }, { title: normalized.title }]
+            }).lean();
             if (!exists) {
-              await ArticleModel.create({
-                id: artId,
-                slug: art.slug || `article-${artId}`,
-                title: artTitle,
-                excerpt: art.excerpt || "",
-                category: art.category || "عمومی",
-                tags: art.tags || [],
-                coverImage: art.imageUrl || art.coverImage || "/images/blog-implant.svg",
-                readTimeMinutes: typeof art.readTime === "string" ? parseInt(art.readTime) || 5 : (art.readTimeMinutes || 5),
-                status: "published",
-                publishedAt: art.date ? new Date().toISOString() : (art.publishedAt || new Date().toISOString()),
-                authorName: art.authorName || "دکتر مختاری",
-                content: art.content || ""
+              await ArticleModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping article "${normalized.id}":`, (err as Error).message);
               });
+            } else if (firstRunV2) {
+              // Fix articles migrated by an earlier deployment that corrupted publishedAt / readTimeMinutes
+              await ArticleModel.updateOne(
+                { id: exists.id },
+                {
+                  $set: {
+                    publishedAt: normalized.publishedAt,
+                    readTimeMinutes: normalized.readTimeMinutes
+                  }
+                }
+              ).catch(() => {});
             }
           }
         }
 
         if (Array.isArray(legacyDoc.gallery) && legacyDoc.gallery.length > 0) {
-          for (const gal of legacyDoc.gallery) {
+          for (const rawGal of legacyDoc.gallery) {
+            const gal = rawGal as Record<string, unknown>;
             const galId = String(gal.id || gal._id || generateId("gal"));
-            const exists = await GalleryCaseModel.findOne({ id: galId });
+            const exists = await GalleryCaseModel.findOne({ id: galId }).lean();
             if (!exists) {
-              await GalleryCaseModel.create({ ...gal, id: galId });
+              await GalleryCaseModel.create({
+                ...gal,
+                id: galId,
+                patientConsentConfirmed: Boolean(gal.patientConsentConfirmed ?? true),
+                isDemo: Boolean(gal.isDemo ?? false),
+                published: Boolean(gal.published ?? true)
+              }).catch(() => {});
             }
           }
         }
 
         if (Array.isArray(legacyDoc.testimonials) && legacyDoc.testimonials.length > 0) {
-          for (const rev of legacyDoc.testimonials) {
+          for (const rawRev of legacyDoc.testimonials) {
+            const rev = rawRev as Record<string, unknown>;
             const revId = String(rev.id || rev._id || generateId("rev"));
-            const exists = await TestimonialModel.findOne({ id: revId });
+            const exists = await TestimonialModel.findOne({ id: revId }).lean();
             if (!exists) {
-              await TestimonialModel.create({ ...rev, id: revId });
+              const statusRaw = String(rev.status || "approved");
+              const status: "pending" | "approved" | "rejected" =
+                statusRaw === "pending" || statusRaw === "rejected" ? statusRaw : "approved";
+              await TestimonialModel.create({
+                id: revId,
+                name: String(rev.name || "بیمار"),
+                treatment: String(rev.treatment || "درمان دندانپزشکی"),
+                rating: Number(rev.rating) || 5,
+                comment: String(rev.comment || ""),
+                status,
+                showOnHome: typeof rev.showOnHome === "boolean" ? rev.showOnHome : status === "approved",
+                isDemo: Boolean(rev.isDemo ?? false),
+                createdAt: parseFlexibleDateToIsoTimestamp(rev.createdAt ?? rev.date)
+              }).catch(() => {});
             }
           }
         }
 
         if (Array.isArray(legacyDoc.faqs) && legacyDoc.faqs.length > 0) {
-          for (const faq of legacyDoc.faqs) {
+          for (let i = 0; i < legacyDoc.faqs.length; i++) {
+            const faq = legacyDoc.faqs[i] as Record<string, unknown>;
             const faqId = String(faq.id || faq._id || generateId("faq"));
-            const exists = await FaqModel.findOne({ id: faqId });
+            const exists = await FaqModel.findOne({ id: faqId }).lean();
             if (!exists) {
-              await FaqModel.create({ ...faq, id: faqId });
+              await FaqModel.create({
+                id: faqId,
+                question: String(faq.question || ""),
+                answer: String(faq.answer || ""),
+                category: String(faq.category || "عمومی"),
+                order: typeof faq.order === "number" ? faq.order : i + 1,
+                active: faq.active !== false
+              }).catch(() => {});
             }
           }
         }
 
-        if (legacyDoc.siteSettings) {
+        const rawSiteCfg = legacyDoc.siteSettings || legacyDoc.clinicConfig;
+        if (rawSiteCfg && firstRunV2) {
+          const normalizedSite = normalizeSiteSettingsRecord(rawSiteCfg);
           await ConfigModel.updateOne(
             { key: "siteSettings" },
-            { $setOnInsert: { key: "siteSettings", value: legacyDoc.siteSettings } },
+            { $set: { key: "siteSettings", value: normalizedSite } },
+            { upsert: true }
+          );
+        } else if (rawSiteCfg) {
+          const normalizedSite = normalizeSiteSettingsRecord(rawSiteCfg);
+          await ConfigModel.updateOne(
+            { key: "siteSettings" },
+            { $setOnInsert: { key: "siteSettings", value: normalizedSite } },
             { upsert: true }
           );
         }
 
-        if (legacyDoc.aiSettings) {
+        const rawAiCfg = legacyDoc.aiSettings || legacyDoc.aiConfig;
+        if (rawAiCfg && firstRunV2) {
+          const normalizedAi = normalizeAiSettingsRecord(rawAiCfg);
           await ConfigModel.updateOne(
             { key: "aiSettings" },
-            { $setOnInsert: { key: "aiSettings", value: legacyDoc.aiSettings } },
+            { $set: { key: "aiSettings", value: normalizedAi } },
+            { upsert: true }
+          );
+        } else if (rawAiCfg) {
+          const normalizedAi = normalizeAiSettingsRecord(rawAiCfg);
+          await ConfigModel.updateOne(
+            { key: "aiSettings" },
+            { $setOnInsert: { key: "aiSettings", value: normalizedAi } },
             { upsert: true }
           );
         }
@@ -332,6 +835,14 @@ export async function migrateLegacyDataIfPresent(): Promise<void> {
             { $setOnInsert: { key: "scheduleSettings", value: legacyDoc.scheduleSettings } },
             { upsert: true }
           );
+        }
+
+        if (firstRunV2) {
+          await ConfigModel.updateOne(
+            { key: "_legacy_v2_migrated" },
+            { $set: { key: "_legacy_v2_migrated", value: { migratedAt: new Date().toISOString() } } },
+            { upsert: true }
+          ).catch(() => {});
         }
 
         console.log(`[DentFlow Migration] Migration from "${legacyCol.name}" completed successfully.`);
@@ -346,7 +857,7 @@ export async function ensureSeeded(): Promise<void> {
   if (isDbConnected()) {
     if (!globalForStore.__dentflowSeedPromise) {
       globalForStore.__dentflowSeedPromise = (async () => {
-        // Run migration on connected database first to preserve any legacy data
+        // Run migration on connected database first to preserve all legacy data
         await migrateLegacyDataIfPresent();
 
         const staffCount = await StaffUserModel.countDocuments();
@@ -364,9 +875,18 @@ export async function ensureSeeded(): Promise<void> {
   }
 
   if (!mem.seeded) {
-    const admin = await createInitialAdminUser();
-    mem.staffUsers = [admin];
-    mem.seeded = true;
+    if (!globalForStore.__dentflowMemSeedPromise) {
+      globalForStore.__dentflowMemSeedPromise = (async () => {
+        const admin = await createInitialAdminUser();
+        if (mem.staffUsers.length === 0) {
+          mem.staffUsers = [admin];
+        }
+        mem.seeded = true;
+      })().finally(() => {
+        globalForStore.__dentflowMemSeedPromise = undefined;
+      });
+    }
+    await globalForStore.__dentflowMemSeedPromise;
   }
 }
 
@@ -375,7 +895,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ConfigModel.findOne({ key: "siteSettings" }).lean();
-    if (doc?.value) return doc.value as SiteSettings;
+    if (doc?.value) return normalizeSiteSettingsRecord(doc.value);
   }
   return mem.siteSettings;
 }
@@ -394,7 +914,7 @@ export async function getAiSettings(): Promise<AiSettings> {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ConfigModel.findOne({ key: "aiSettings" }).lean();
-    if (doc?.value) return doc.value as AiSettings;
+    if (doc?.value) return normalizeAiSettingsRecord(doc.value);
   }
   return mem.aiSettings;
 }
@@ -413,7 +933,7 @@ export async function getScheduleSettings(): Promise<ScheduleSettings> {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ConfigModel.findOne({ key: "scheduleSettings" }).lean();
-    if (doc?.value) return doc.value as ScheduleSettings;
+    if (doc?.value) return { ...DEFAULT_SCHEDULE_SETTINGS, ...(doc.value as Partial<ScheduleSettings>) };
   }
   return mem.scheduleSettings;
 }
@@ -505,9 +1025,9 @@ export async function deleteStaffUser(id: string): Promise<boolean> {
 export async function listServices(onlyActive = false): Promise<ServiceItem[]> {
   await ensureSeeded();
   if (isDbConnected()) {
-    const filter = onlyActive ? { active: true } : {};
+    const filter = onlyActive ? { active: { $ne: false } } : {};
     const docs = await ServiceModel.find(filter).sort({ order: 1 }).lean();
-    return docs.map((d) => stripMongoFields(d as unknown as Record<string, unknown>) as unknown as ServiceItem);
+    return docs.map((d, i) => normalizeServiceRecord(d as unknown as Record<string, unknown>, i));
   }
   return mem.services
     .filter((s) => !onlyActive || s.active)
@@ -519,7 +1039,7 @@ export async function getServiceBySlugOrId(slugOrId: string): Promise<ServiceIte
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ServiceModel.findOne({ $or: [{ slug: slugOrId }, { id: slugOrId }] }).lean();
-    return doc ? (stripMongoFields(doc as unknown as Record<string, unknown>) as unknown as ServiceItem) : null;
+    return doc ? normalizeServiceRecord(doc as unknown as Record<string, unknown>) : null;
   }
   return mem.services.find((s) => s.slug === slugOrId || s.id === slugOrId) ?? null;
 }
@@ -567,9 +1087,9 @@ export async function reorderServices(orderedIds: string[]): Promise<void> {
 export async function listDoctors(onlyActive = false): Promise<DoctorItem[]> {
   await ensureSeeded();
   if (isDbConnected()) {
-    const filter = onlyActive ? { active: true } : {};
+    const filter = onlyActive ? { active: { $ne: false } } : {};
     const docs = await DoctorModel.find(filter).lean();
-    return docs.map((d) => stripMongoFields(d as unknown as Record<string, unknown>) as unknown as DoctorItem);
+    return docs.map((d) => normalizeDoctorRecord(d as unknown as Record<string, unknown>));
   }
   return mem.doctors.filter((d) => !onlyActive || d.active);
 }
@@ -578,7 +1098,7 @@ export async function getDoctorBySlugOrId(slugOrId: string): Promise<DoctorItem 
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await DoctorModel.findOne({ $or: [{ slug: slugOrId }, { id: slugOrId }] }).lean();
-    return doc ? (stripMongoFields(doc as unknown as Record<string, unknown>) as unknown as DoctorItem) : null;
+    return doc ? normalizeDoctorRecord(doc as unknown as Record<string, unknown>) : null;
   }
   return mem.doctors.find((d) => d.slug === slugOrId || d.id === slugOrId) ?? null;
 }
@@ -613,7 +1133,7 @@ export async function listBookings(): Promise<BookingItem[]> {
   await ensureSeeded();
   if (isDbConnected()) {
     const docs = await BookingModel.find({}).sort({ dateIso: -1, timeSlot: 1 }).lean();
-    return docs.map((d) => stripMongoFields(d as unknown as Record<string, unknown>) as unknown as BookingItem);
+    return docs.map((d) => normalizeBookingRecord(d as unknown as Record<string, unknown>));
   }
   return mem.bookings.slice().sort((a, b) => b.dateIso.localeCompare(a.dateIso));
 }
@@ -622,7 +1142,7 @@ export async function listBookingsForDay(dateIso: string): Promise<BookingItem[]
   await ensureSeeded();
   if (isDbConnected()) {
     const docs = await BookingModel.find({ dateIso }).lean();
-    return docs.map((d) => stripMongoFields(d as unknown as Record<string, unknown>) as unknown as BookingItem);
+    return docs.map((d) => normalizeBookingRecord(d as unknown as Record<string, unknown>));
   }
   return mem.bookings.filter((b) => b.dateIso === dateIso);
 }
@@ -632,7 +1152,7 @@ export async function findBookingByTrackingAndPhone(trackingCode: string, phone:
   const normalizedCode = trackingCode.trim().toUpperCase();
   if (isDbConnected()) {
     const doc = await BookingModel.findOne({ trackingCode: normalizedCode, phone }).lean();
-    return doc ? (stripMongoFields(doc as unknown as Record<string, unknown>) as unknown as BookingItem) : null;
+    return doc ? normalizeBookingRecord(doc as unknown as Record<string, unknown>) : null;
   }
   return mem.bookings.find((b) => b.trackingCode === normalizedCode && b.phone === phone) ?? null;
 }
@@ -641,7 +1161,7 @@ export async function findBookingById(id: string): Promise<BookingItem | null> {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await BookingModel.findOne({ id }).lean();
-    return doc ? (stripMongoFields(doc as unknown as Record<string, unknown>) as unknown as BookingItem) : null;
+    return doc ? normalizeBookingRecord(doc as unknown as Record<string, unknown>) : null;
   }
   return mem.bookings.find((b) => b.id === id) ?? null;
 }
@@ -652,8 +1172,12 @@ export async function createBookingAtomic(
   await ensureSeeded();
 
   const trackingCode = `DF-${Math.floor(100000 + Math.random() * 900000)}`;
-  const item: BookingItem = {
+  const cleanNat = typeof input.nationalId === "string" && input.nationalId.trim() ? input.nationalId.trim() : undefined;
+  const slotKey = buildBookingSlotKey(input.doctorId, input.dateIso, input.timeSlot, input.status);
+  const item: BookingItem & { slotKey?: string } = {
     ...input,
+    ...(cleanNat ? { nationalId: cleanNat } : { nationalId: undefined }),
+    ...(slotKey ? { slotKey } : {}),
     id: generateId("bk"),
     trackingCode,
     createdAt: new Date().toISOString()
@@ -689,9 +1213,24 @@ export async function createBookingAtomic(
 export async function updateBooking(id: string, patch: Partial<BookingItem>): Promise<BookingItem | null> {
   await ensureSeeded();
   if (isDbConnected()) {
+    const existing = await BookingModel.findOne({ id }).lean();
+    if (!existing) return null;
+    const nextDoctor = patch.doctorId ?? existing.doctorId;
+    const nextDate = patch.dateIso ?? existing.dateIso;
+    const nextSlot = patch.timeSlot ?? existing.timeSlot;
+    const nextStatus = patch.status ?? existing.status;
+    const nextSlotKey = buildBookingSlotKey(nextDoctor, nextDate, nextSlot, nextStatus);
+
+    const updateOps: Record<string, unknown> = { $set: { ...patch } };
+    if (nextSlotKey) {
+      (updateOps.$set as Record<string, unknown>).slotKey = nextSlotKey;
+    } else {
+      updateOps.$unset = { slotKey: 1 };
+    }
+
     try {
-      const updated = await BookingModel.findOneAndUpdate({ id }, { $set: patch }, { new: true }).lean();
-      return updated ? (stripMongoFields(updated as unknown as Record<string, unknown>) as unknown as BookingItem) : null;
+      const updated = await BookingModel.findOneAndUpdate({ id }, updateOps, { new: true }).lean();
+      return updated ? normalizeBookingRecord(updated as unknown as Record<string, unknown>) : null;
     } catch (err) {
       if ((err as { code?: number }).code === 11000) {
         throw new AppError(409, "SLOT_TAKEN", "ساعت انتخاب‌شده قبلاً رزرو شده است.");
@@ -732,30 +1271,23 @@ export async function deleteBooking(id: string): Promise<boolean> {
 }
 
 // --- Patients ---
-function normalizePatientChart(patient: PatientRecord): PatientRecord {
-  return {
-    ...patient,
-    dentalChart: migrateUniversalToFdi(patient.dentalChart as unknown as Record<string, never>)
-  };
-}
-
 export async function listPatients(): Promise<PatientRecord[]> {
   await ensureSeeded();
   if (isDbConnected()) {
     const docs = await PatientModel.find({}).sort({ createdAt: -1 }).lean();
-    return docs.map((d) => normalizePatientChart(stripMongoFields(d as unknown as Record<string, unknown>) as unknown as PatientRecord));
+    return docs.map((d) => normalizePatientRecord(d as unknown as Record<string, unknown>));
   }
-  return mem.patients.map(normalizePatientChart);
+  return mem.patients.map((p) => normalizePatientRecord(p as unknown as Record<string, unknown>));
 }
 
 export async function findPatientById(id: string): Promise<PatientRecord | null> {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await PatientModel.findOne({ id }).lean();
-    return doc ? normalizePatientChart(stripMongoFields(doc as unknown as Record<string, unknown>) as unknown as PatientRecord) : null;
+    return doc ? normalizePatientRecord(doc as unknown as Record<string, unknown>) : null;
   }
   const found = mem.patients.find((p) => p.id === id);
-  return found ? normalizePatientChart(found) : null;
+  return found ? normalizePatientRecord(found as unknown as Record<string, unknown>) : null;
 }
 
 export async function findPatientByIdentifier(identifier: string): Promise<PatientRecord | null> {
@@ -763,16 +1295,18 @@ export async function findPatientByIdentifier(identifier: string): Promise<Patie
   const clean = identifier.trim();
   if (isDbConnected()) {
     const doc = await PatientModel.findOne({ $or: [{ nationalId: clean }, { phone: clean }] }).lean();
-    return doc ? normalizePatientChart(stripMongoFields(doc as unknown as Record<string, unknown>) as unknown as PatientRecord) : null;
+    return doc ? normalizePatientRecord(doc as unknown as Record<string, unknown>) : null;
   }
   const found = mem.patients.find((p) => p.nationalId === clean || p.phone === clean);
-  return found ? normalizePatientChart(found) : null;
+  return found ? normalizePatientRecord(found as unknown as Record<string, unknown>) : null;
 }
 
 export async function createPatient(data: Omit<PatientRecord, "id" | "dentalChart" | "treatmentPlan" | "visitNotes" | "prescriptions" | "documents" | "chat">): Promise<PatientRecord> {
   await ensureSeeded();
+  const cleanNat = typeof data.nationalId === "string" && data.nationalId.trim() ? data.nationalId.trim() : undefined;
   const patient: PatientRecord = {
     ...data,
+    nationalId: cleanNat,
     id: generateId("pat"),
     dentalChart: {},
     treatmentPlan: [],
@@ -784,8 +1318,15 @@ export async function createPatient(data: Omit<PatientRecord, "id" | "dentalChar
   };
 
   if (isDbConnected()) {
-    await PatientModel.create(patient);
-    return patient;
+    try {
+      await PatientModel.create(patient);
+      return patient;
+    } catch (err) {
+      if ((err as { code?: number }).code === 11000) {
+        throw new AppError(409, "DUPLICATE_NATIONAL_ID", "بیماری با این کد ملی یا شناسه قبلاً ثبت شده است.");
+      }
+      throw err;
+    }
   }
   if (patient.nationalId && mem.patients.some((p) => p.nationalId === patient.nationalId)) {
     throw new AppError(409, "DUPLICATE_NATIONAL_ID", "بیماری با این کد ملی قبلاً ثبت شده است.");
@@ -797,13 +1338,27 @@ export async function createPatient(data: Omit<PatientRecord, "id" | "dentalChar
 export async function updatePatient(id: string, patch: Partial<PatientRecord>): Promise<PatientRecord | null> {
   await ensureSeeded();
   if (isDbConnected()) {
-    const updated = await PatientModel.findOneAndUpdate({ id }, { $set: patch }, { new: true }).lean();
-    return updated ? normalizePatientChart(stripMongoFields(updated as unknown as Record<string, unknown>) as unknown as PatientRecord) : null;
+    const setPatch: Record<string, unknown> = { ...patch };
+    const unsetPatch: Record<string, 1> = {};
+    if ("nationalId" in setPatch) {
+      const cleanNat = typeof setPatch.nationalId === "string" ? setPatch.nationalId.trim() : "";
+      if (!cleanNat) {
+        delete setPatch.nationalId;
+        unsetPatch.nationalId = 1;
+      } else {
+        setPatch.nationalId = cleanNat;
+      }
+    }
+    const updateQuery: Record<string, unknown> = { $set: setPatch };
+    if (Object.keys(unsetPatch).length > 0) updateQuery.$unset = unsetPatch;
+
+    const updated = await PatientModel.findOneAndUpdate({ id }, updateQuery, { new: true }).lean();
+    return updated ? normalizePatientRecord(updated as unknown as Record<string, unknown>) : null;
   }
   const idx = mem.patients.findIndex((p) => p.id === id);
   if (idx === -1) return null;
   mem.patients[idx] = { ...mem.patients[idx], ...patch, updatedAt: new Date().toISOString() };
-  return normalizePatientChart(mem.patients[idx]);
+  return normalizePatientRecord(mem.patients[idx] as unknown as Record<string, unknown>);
 }
 
 export async function deletePatient(id: string): Promise<boolean> {
@@ -864,7 +1419,7 @@ export async function listTransactions(): Promise<TransactionItem[]> {
   await ensureSeeded();
   if (isDbConnected()) {
     const docs = await TransactionModel.find({}).sort({ dateIso: -1, createdAt: -1 }).lean();
-    return docs.map((d) => stripMongoFields(d as unknown as Record<string, unknown>) as unknown as TransactionItem);
+    return docs.map((d) => normalizeTransactionRecord(d as unknown as Record<string, unknown>));
   }
   return mem.transactions.slice().sort((a, b) => b.dateIso.localeCompare(a.dateIso));
 }
@@ -930,7 +1485,7 @@ export async function listArticles(onlyPublished = false): Promise<ArticleItem[]
   const nowIso = new Date().toISOString();
   if (isDbConnected()) {
     const docs = await ArticleModel.find({}).sort({ publishedAt: -1 }).lean();
-    const mapped = docs.map((d) => stripMongoFields(d as unknown as Record<string, unknown>) as unknown as ArticleItem);
+    const mapped = docs.map((d) => normalizeArticleRecord(d as unknown as Record<string, unknown>));
     if (!onlyPublished) return mapped;
     return mapped.filter((a) => a.status === "published" || (a.status === "scheduled" && a.publishedAt <= nowIso));
   }
@@ -1161,15 +1716,40 @@ export async function getImageAsset(fileName: string): Promise<ImageMemoryRecord
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ImageAssetModel.findOne({ fileName }).lean();
-    if (!doc) return null;
-    const rawData = doc.data as unknown as Buffer | { buffer: Buffer };
-    const buf = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData.buffer);
-    return {
-      fileName: doc.fileName,
-      mimeType: doc.mimeType,
-      data: buf,
-      size: doc.size
-    };
+    if (doc) {
+      const rawData = doc.data as unknown as Buffer | { buffer: Buffer };
+      const buf = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData.buffer);
+      return {
+        fileName: doc.fileName,
+        mimeType: doc.mimeType,
+        data: buf,
+        size: doc.size
+      };
+    }
+    if (mongoose.connection.db) {
+      const legacyDoc = await mongoose.connection.db
+        .collection("uploaded_images")
+        .findOne({ $or: [{ fileName }, { filename: fileName }, { name: fileName }, { id: fileName }] })
+        .catch(() => null);
+      if (legacyDoc && legacyDoc.data) {
+        const buf = Buffer.isBuffer(legacyDoc.data)
+          ? legacyDoc.data
+          : legacyDoc.data?.buffer
+            ? Buffer.from(legacyDoc.data.buffer)
+            : typeof legacyDoc.data === "string"
+              ? Buffer.from(legacyDoc.data.replace(/^data:[^;]+;base64,/, ""), "base64")
+              : null;
+        if (buf && buf.length > 0) {
+          return {
+            fileName,
+            mimeType: String(legacyDoc.mimeType || legacyDoc.contentType || "image/png"),
+            data: buf,
+            size: Number(legacyDoc.size || buf.length)
+          };
+        }
+      }
+    }
+    return null;
   }
   return mem.images.get(fileName) ?? null;
 }

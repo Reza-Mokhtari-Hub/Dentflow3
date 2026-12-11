@@ -19,9 +19,18 @@ function getJwtSecret(): string {
     return envSecret;
   }
   if (!globalForSecret.__dentflowJwtFallbackSecret) {
-    globalForSecret.__dentflowJwtFallbackSecret = crypto.randomBytes(32).toString("hex");
+    const seedSource = [
+      process.env.MONGODB_URI || "",
+      process.env.ADMIN_PASSWORD || "",
+      process.env.VERCEL_PROJECT_PRODUCTION_URL || "",
+      "dentflow-clinic-jwt-stable-key-v1"
+    ].join("|");
+    globalForSecret.__dentflowJwtFallbackSecret = crypto
+      .createHash("sha256")
+      .update(seedSource)
+      .digest("hex");
     if (process.env.NODE_ENV === "production") {
-      console.warn("[DentFlow] JWT_SECRET is not set; using ephemeral secret for this instance.");
+      console.warn("[DentFlow] JWT_SECRET is not set; using deterministic derived secret.");
     }
   }
   return globalForSecret.__dentflowJwtFallbackSecret;
@@ -51,6 +60,14 @@ export async function hashPassword(plain: string): Promise<string> {
 }
 
 export async function verifyPassword(plain: string, hash: string): Promise<boolean> {
+  if (!hash) return false;
+  if (/^[a-f0-9]{64}$/i.test(hash)) {
+    const candidate = crypto.createHash("sha256").update(plain).digest("hex");
+    const a = Buffer.from(candidate, "hex");
+    const b = Buffer.from(hash.toLowerCase(), "hex");
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
   return bcrypt.compare(plain, hash);
 }
 

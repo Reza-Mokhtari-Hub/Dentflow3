@@ -28,6 +28,7 @@ import OdontogramChart from "../components/portal/OdontogramChart";
 import { useClinic } from "../context/ClinicContext";
 import { apiGet, apiPost, apiPut, ApiClientError } from "../lib/api";
 import {
+  formatTimeSlotLabel,
   formatToman,
   normalizeIranianPhone,
   toEnglishDigits,
@@ -864,7 +865,7 @@ export default function PatientPortalPage() {
                     </div>
 
                     <div className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
-                      {formatIsoDateToJalali(bk.dateIso)} · ساعت {toPersianDigits(bk.timeSlot)}
+                      {formatIsoDateToJalali(bk.dateIso)} · {formatTimeSlotLabel(bk.timeSlot)}
                     </div>
                   </div>
 

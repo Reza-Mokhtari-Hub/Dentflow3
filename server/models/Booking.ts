@@ -8,6 +8,7 @@ export interface BookingDoc {
   doctorId: string;
   dateIso: string;
   timeSlot: string;
+  slotKey?: string;
   fullName: string;
   phone: string;
   nationalId?: string;
@@ -29,6 +30,7 @@ const bookingSchema = new Schema<BookingDoc>(
     doctorId: { type: String, required: true, index: true },
     dateIso: { type: String, required: true, index: true },
     timeSlot: { type: String, required: true },
+    slotKey: { type: String, unique: true, sparse: true },
     fullName: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true, index: true },
     nationalId: { type: String, trim: true },
@@ -45,15 +47,6 @@ const bookingSchema = new Schema<BookingDoc>(
     patientId: { type: String, index: true }
   },
   { timestamps: true }
-);
-
-// Atomic guard against double-booking the same doctor+date+time when active
-bookingSchema.index(
-  { doctorId: 1, dateIso: 1, timeSlot: 1 },
-  {
-    unique: true,
-    partialFilterExpression: { status: { $ne: "cancelled" } }
-  }
 );
 
 export const BookingModel =

@@ -87,14 +87,18 @@ export default function ServicesPage() {
         </div>
       ) : services.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-12 text-center space-y-2">
-          <p className="text-base font-semibold text-slate-900 dark:text-white">خدمتی با این جستجو یافت نشد</p>
-          <button
-            type="button"
-            onClick={() => setSearch("")}
-            className="text-sm text-teal-700 dark:text-teal-400 font-medium hover:underline"
-          >
-            نمایش همه خدمات
-          </button>
+          <p className="text-base font-semibold text-slate-900 dark:text-white">
+            {search.trim() ? "خدمتی با این جستجو یافت نشد" : "در حال حاضر خدمتی ثبت نشده است"}
+          </p>
+          {search.trim() ? (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="text-sm text-teal-700 dark:text-teal-400 font-medium hover:underline"
+            >
+              نمایش همه خدمات
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

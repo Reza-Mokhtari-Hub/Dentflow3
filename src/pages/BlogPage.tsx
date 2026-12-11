@@ -15,22 +15,30 @@ interface PaginatedArticles {
   totalPages: number;
 }
 
-const CATEGORIES = [
-  { id: "all", label: "همه مقالات" },
-  { id: "زیبایی", label: "زیبایی و لبخند" },
-  { id: "ایمپلنت", label: "ایمپلنت و جراحی" },
-  { id: "ارتودنسی", label: "ارتودنسی" },
-  { id: "درمان ریشه", label: "درمان ریشه" },
-  { id: "بهداشت دهان", label: "بهداشت دهان" }
-] as const;
-
 export default function BlogPage() {
   const [search, setSearch] = useState<string>("");
   const [category, setCategory] = useState<string>("all");
   const [page, setPage] = useState<number>(1);
   const [result, setResult] = useState<PaginatedArticles | null>(null);
+  const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiGet<PaginatedArticles>("/api/public/articles?page=1&limit=24")
+      .then((res) => {
+        if (!active) return;
+        const unique = Array.from(
+          new Set(res.items.map((a) => (a.category || "").trim()).filter(Boolean))
+        );
+        setCategories(unique);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -77,21 +85,35 @@ export default function BlogPage() {
       {/* Filters */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
-          {CATEGORIES.map((cat) => (
+          <button
+            type="button"
+            onClick={() => {
+              setCategory("all");
+              setPage(1);
+            }}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              category === "all"
+                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            همه مقالات
+          </button>
+          {categories.map((cat) => (
             <button
-              key={cat.id}
+              key={cat}
               type="button"
               onClick={() => {
-                setCategory(cat.id);
+                setCategory(cat);
                 setPage(1);
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                category === cat.id
+                category === cat
                   ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              {cat.label}
+              {cat}
             </button>
           ))}
         </div>

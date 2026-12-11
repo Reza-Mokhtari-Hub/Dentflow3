@@ -54,3 +54,15 @@ export function isValidIranianNationalId(raw: string): boolean {
   const checkDigit = Number(code[9]);
   return remainder < 2 ? checkDigit === remainder : checkDigit === 11 - remainder;
 }
+
+export function formatTimeSlotLabel(slot: string | undefined | null): string {
+  const raw = (slot || "").trim();
+  if (!raw) return "—";
+  const lower = raw.toLowerCase();
+  if (lower === "morning") return "شیفت صبح";
+  if (lower === "afternoon") return "شیفت عصر";
+  if (lower === "evening") return "شیفت شب";
+  if (/^\d{2}:\d{2}$/.test(raw)) return `ساعت ${toPersianDigits(raw)}`;
+  return toPersianDigits(raw);
+}
+

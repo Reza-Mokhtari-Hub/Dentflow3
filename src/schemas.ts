@@ -91,12 +91,12 @@ export const bookingCreateSchema = z.object({
 });
 
 export const bookingTrackSchema = z.object({
-  trackingCode: z.string().trim().regex(/^DF-\d{6}$/i, "کد رهگیری باید به شکل DF-123456 باشد."),
+  trackingCode: z.string().trim().regex(/^[A-Z0-9-]{4,24}$/i, "کد رهگیری معتبر نیست."),
   phone: phoneSchema
 });
 
 export const bookingCancelSchema = z.object({
-  trackingCode: z.string().trim().regex(/^DF-\d{6}$/i, "کد رهگیری معتبر نیست."),
+  trackingCode: z.string().trim().regex(/^[A-Z0-9-]{4,24}$/i, "کد رهگیری معتبر نیست."),
   phone: phoneSchema
 });
 
@@ -236,7 +236,7 @@ export const patientCreateSchema = z.object({
   nationalId: optionalNationalIdSchema,
   email: optionalEmailSchema,
   age: z.number().int().min(1).max(120).optional(),
-  gender: z.enum(["female", "male"]).default("female"),
+  gender: z.enum(["female", "male", "other"]).default("female"),
   bloodType: z.string().trim().max(10).optional(),
   medicalHistory: z
     .object({
@@ -345,12 +345,12 @@ export const installmentPaymentSchema = z.object({
 });
 
 export const serviceUpsertSchema = z.object({
-  slug: z.string().trim().min(2).max(80).regex(/^[a-z0-9-]+$/),
+  slug: z.string().trim().min(1).max(80).regex(/^[a-z0-9\u0600-\u06FF_-]+$/i),
   title: z.string().trim().min(2).max(120),
-  shortDescription: z.string().trim().min(10).max(400),
-  fullDescription: z.string().trim().min(20).max(20000),
-  iconName: z.string().trim().min(1).max(50),
-  coverImage: z.string().trim().min(1).max(500),
+  shortDescription: z.string().trim().max(400).default(""),
+  fullDescription: z.string().trim().max(20000).default(""),
+  iconName: z.string().trim().min(1).max(50).default("Sparkles"),
+  coverImage: z.string().trim().max(500).default(""),
   priceFrom: z.number().nonnegative(),
   priceTo: z.number().nonnegative().optional(),
   durationMinutes: z.number().int().positive(),
@@ -413,13 +413,13 @@ export const galleryCaseUpsertSchema = z.object({
 });
 
 export const articleUpsertSchema = z.object({
-  slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/),
-  title: z.string().trim().min(4).max(200),
-  excerpt: z.string().trim().min(10).max(600),
-  content: z.string().trim().min(20).max(100000),
-  category: z.string().trim().min(2).max(80),
+  slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9\u0600-\u06FF_-]+$/i),
+  title: z.string().trim().min(2).max(200),
+  excerpt: z.string().trim().max(600).default(""),
+  content: z.string().trim().min(2).max(100000),
+  category: z.string().trim().min(1).max(80),
   tags: z.array(z.string().trim()).default([]),
-  coverImage: z.string().trim().min(1).max(500),
+  coverImage: z.string().trim().max(500).default(""),
   readTimeMinutes: z.number().int().min(1).max(60).default(5),
   status: z.enum(["draft", "scheduled", "published"]).default("draft"),
   publishedAt: z.string().min(1),

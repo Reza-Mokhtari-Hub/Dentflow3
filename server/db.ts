@@ -50,6 +50,7 @@ export async function connectDB(forceRetry = false): Promise<boolean> {
   if (isDbConnected()) return true;
 
   const uri = process.env.MONGODB_URI?.trim();
+  const targetDbName = process.env.MONGODB_DB?.trim() || "dentflow";
   const isProdVercel = process.env.NODE_ENV === "production" && process.env.VERCEL === "1";
 
   if (!uri) {
@@ -67,16 +68,29 @@ export async function connectDB(forceRetry = false): Promise<boolean> {
   let finalUri = uri;
   try {
     const urlObj = new URL(uri.replace("mongodb+srv://", "https://").replace("mongodb://", "https://"));
-    if (urlObj.pathname === "" || urlObj.pathname === "/") {
+    if (urlObj.pathname === "" || urlObj.pathname === "/" || urlObj.pathname === "/test") {
       if (finalUri.includes("?")) {
-        const parts = finalUri.split("?");
-        finalUri = `${parts[0].replace(/\/$/, "")}/dentflow?${parts[1]}`;
+        const qIndex = finalUri.indexOf("?");
+        const basePart = finalUri.slice(0, qIndex);
+        const queryPart = finalUri.slice(qIndex + 1);
+        const schemeEnd = basePart.indexOf("://") + 3;
+        const slashIdx = basePart.indexOf("/", schemeEnd);
+        const hostBase = slashIdx === -1 ? basePart : basePart.slice(0, slashIdx);
+        finalUri = `${hostBase}/${targetDbName}?${queryPart}`;
       } else {
-        finalUri = `${finalUri.replace(/\/$/, "")}/dentflow`;
+        const schemeEnd = finalUri.indexOf("://") + 3;
+        const slashIdx = finalUri.indexOf("/", schemeEnd);
+        const hostBase = slashIdx === -1 ? finalUri : finalUri.slice(0, slashIdx);
+        finalUri = `${hostBase}/${targetDbName}`;
       }
     }
   } catch {
-    // fallback if parsing fails
+    // fallback if URL parsing fails; dbName option below still enforces target database
+  }
+
+  if (forceRetry) {
+    cache.promise = null;
+    cache.conn = null;
   }
 
   const now = Date.now();
@@ -90,6 +104,7 @@ export async function connectDB(forceRetry = false): Promise<boolean> {
   try {
     if (!cache.promise) {
       cache.promise = mongoose.connect(finalUri, {
+        dbName: targetDbName,
         maxPoolSize: 10,
         minPoolSize: 1,
         serverSelectionTimeoutMS: 10000,

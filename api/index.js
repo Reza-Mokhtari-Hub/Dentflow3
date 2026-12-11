@@ -34,6 +34,7 @@ function getDbInfo() {
 async function connectDB(forceRetry = false) {
   if (isDbConnected()) return true;
   const uri = process.env.MONGODB_URI?.trim();
+  const targetDbName = process.env.MONGODB_DB?.trim() || "dentflow";
   const isProdVercel = process.env.NODE_ENV === "production" && process.env.VERCEL === "1";
   if (!uri) {
     if (isProdVercel) {
@@ -48,15 +49,27 @@ async function connectDB(forceRetry = false) {
   let finalUri = uri;
   try {
     const urlObj = new URL(uri.replace("mongodb+srv://", "https://").replace("mongodb://", "https://"));
-    if (urlObj.pathname === "" || urlObj.pathname === "/") {
+    if (urlObj.pathname === "" || urlObj.pathname === "/" || urlObj.pathname === "/test") {
       if (finalUri.includes("?")) {
-        const parts = finalUri.split("?");
-        finalUri = `${parts[0].replace(/\/$/, "")}/dentflow?${parts[1]}`;
+        const qIndex = finalUri.indexOf("?");
+        const basePart = finalUri.slice(0, qIndex);
+        const queryPart = finalUri.slice(qIndex + 1);
+        const schemeEnd = basePart.indexOf("://") + 3;
+        const slashIdx = basePart.indexOf("/", schemeEnd);
+        const hostBase = slashIdx === -1 ? basePart : basePart.slice(0, slashIdx);
+        finalUri = `${hostBase}/${targetDbName}?${queryPart}`;
       } else {
-        finalUri = `${finalUri.replace(/\/$/, "")}/dentflow`;
+        const schemeEnd = finalUri.indexOf("://") + 3;
+        const slashIdx = finalUri.indexOf("/", schemeEnd);
+        const hostBase = slashIdx === -1 ? finalUri : finalUri.slice(0, slashIdx);
+        finalUri = `${hostBase}/${targetDbName}`;
       }
     }
   } catch {
+  }
+  if (forceRetry) {
+    cache.promise = null;
+    cache.conn = null;
   }
   const now = Date.now();
   if (!forceRetry && cache.lastAttemptAt && now - cache.lastAttemptAt < 3e3 && !cache.promise) {
@@ -66,6 +79,7 @@ async function connectDB(forceRetry = false) {
   try {
     if (!cache.promise) {
       cache.promise = mongoose.connect(finalUri, {
+        dbName: targetDbName,
         maxPoolSize: 10,
         minPoolSize: 1,
         serverSelectionTimeoutMS: 1e4,
@@ -314,11 +328,11 @@ var bookingCreateSchema = z.object({
   })
 });
 var bookingTrackSchema = z.object({
-  trackingCode: z.string().trim().regex(/^DF-\d{6}$/i, "\u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC \u0628\u0627\u06CC\u062F \u0628\u0647 \u0634\u06A9\u0644 DF-123456 \u0628\u0627\u0634\u062F."),
+  trackingCode: z.string().trim().regex(/^[A-Z0-9-]{4,24}$/i, "\u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A."),
   phone: phoneSchema
 });
 var bookingCancelSchema = z.object({
-  trackingCode: z.string().trim().regex(/^DF-\d{6}$/i, "\u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A."),
+  trackingCode: z.string().trim().regex(/^[A-Z0-9-]{4,24}$/i, "\u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A."),
   phone: phoneSchema
 });
 var bookingAdminCreateSchema = z.object({
@@ -432,7 +446,7 @@ var patientCreateSchema = z.object({
   nationalId: optionalNationalIdSchema,
   email: optionalEmailSchema,
   age: z.number().int().min(1).max(120).optional(),
-  gender: z.enum(["female", "male"]).default("female"),
+  gender: z.enum(["female", "male", "other"]).default("female"),
   bloodType: z.string().trim().max(10).optional(),
   medicalHistory: z.object({
     allergies: z.string().trim().max(500).default(""),
@@ -523,12 +537,12 @@ var installmentPaymentSchema = z.object({
   chequeSayad: z.string().trim().max(30).optional()
 });
 var serviceUpsertSchema = z.object({
-  slug: z.string().trim().min(2).max(80).regex(/^[a-z0-9-]+$/),
+  slug: z.string().trim().min(1).max(80).regex(/^[a-z0-9\u0600-\u06FF_-]+$/i),
   title: z.string().trim().min(2).max(120),
-  shortDescription: z.string().trim().min(10).max(400),
-  fullDescription: z.string().trim().min(20).max(2e4),
-  iconName: z.string().trim().min(1).max(50),
-  coverImage: z.string().trim().min(1).max(500),
+  shortDescription: z.string().trim().max(400).default(""),
+  fullDescription: z.string().trim().max(2e4).default(""),
+  iconName: z.string().trim().min(1).max(50).default("Sparkles"),
+  coverImage: z.string().trim().max(500).default(""),
   priceFrom: z.number().nonnegative(),
   priceTo: z.number().nonnegative().optional(),
   durationMinutes: z.number().int().positive(),
@@ -585,13 +599,13 @@ var galleryCaseUpsertSchema = z.object({
   path: ["patientConsentConfirmed"]
 });
 var articleUpsertSchema = z.object({
-  slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/),
-  title: z.string().trim().min(4).max(200),
-  excerpt: z.string().trim().min(10).max(600),
-  content: z.string().trim().min(20).max(1e5),
-  category: z.string().trim().min(2).max(80),
+  slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9\u0600-\u06FF_-]+$/i),
+  title: z.string().trim().min(2).max(200),
+  excerpt: z.string().trim().max(600).default(""),
+  content: z.string().trim().min(2).max(1e5),
+  category: z.string().trim().min(1).max(80),
   tags: z.array(z.string().trim()).default([]),
-  coverImage: z.string().trim().min(1).max(500),
+  coverImage: z.string().trim().max(500).default(""),
   readTimeMinutes: z.number().int().min(1).max(60).default(5),
   status: z.enum(["draft", "scheduled", "published"]).default("draft"),
   publishedAt: z.string().min(1),
@@ -722,7 +736,118 @@ function gregorianToJalali(gy, gm, gd) {
   const jd = j_day_no + 1;
   return { jy, jm, jd };
 }
+function jalaliToGregorian(jy, jm, jd) {
+  const jy2 = jy - 979;
+  const jm2 = jm - 1;
+  const jd2 = jd - 1;
+  let j_day_no = 365 * jy2 + Math.floor(jy2 / 33) * 8 + Math.floor((jy2 % 33 + 3) / 4);
+  for (let i = 0; i < jm2; ++i) {
+    j_day_no += i < 6 ? 31 : 30;
+  }
+  j_day_no += jd2;
+  let g_day_no = j_day_no + 79;
+  let gy = 1600 + 400 * Math.floor(g_day_no / 146097);
+  g_day_no %= 146097;
+  let leap = true;
+  if (g_day_no >= 36525) {
+    g_day_no--;
+    gy += 100 * Math.floor(g_day_no / 36524);
+    g_day_no %= 36524;
+    if (g_day_no >= 365) {
+      g_day_no++;
+    } else {
+      leap = false;
+    }
+  }
+  gy += 4 * Math.floor(g_day_no / 1461);
+  g_day_no %= 1461;
+  if (g_day_no >= 366) {
+    leap = false;
+    g_day_no--;
+    gy += Math.floor(g_day_no / 365);
+    g_day_no %= 365;
+  }
+  const g_days_in_month = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let gm = 0;
+  for (let i = 0; g_day_no >= g_days_in_month[i]; i++) {
+    g_day_no -= g_days_in_month[i];
+    gm++;
+  }
+  const gd = g_day_no + 1;
+  return { gy, gm: gm + 1, gd };
+}
+function digitsToAscii(input) {
+  const fa = ["\u06F0", "\u06F1", "\u06F2", "\u06F3", "\u06F4", "\u06F5", "\u06F6", "\u06F7", "\u06F8", "\u06F9"];
+  const ar = ["\u0660", "\u0661", "\u0662", "\u0663", "\u0664", "\u0665", "\u0666", "\u0667", "\u0668", "\u0669"];
+  let out = input;
+  for (let i = 0; i < 10; i++) {
+    out = out.replaceAll(fa[i], String(i)).replaceAll(ar[i], String(i));
+  }
+  return out;
+}
+function pad2(n) {
+  return n < 10 ? `0${n}` : `${n}`;
+}
+function jalaliToIsoDate(jy, jm, jd) {
+  const { gy, gm, gd } = jalaliToGregorian(jy, jm, jd);
+  return `${gy}-${pad2(gm)}-${pad2(gd)}`;
+}
+function parseFlexibleDateToIso(raw, fallbackIso) {
+  const fallback = fallbackIso ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  if (raw === null || raw === void 0) return fallback;
+  if (raw instanceof Date) {
+    return Number.isNaN(raw.getTime()) ? fallback : raw.toISOString().slice(0, 10);
+  }
+  const str = digitsToAscii(String(raw)).trim();
+  if (!str) return fallback;
+  const ymd = /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/.exec(str);
+  if (ymd) {
+    const y = Number(ymd[1]);
+    const m = Number(ymd[2]);
+    const d = Number(ymd[3]);
+    if (y >= 1300 && y <= 1500 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return jalaliToIsoDate(y, m, d);
+    }
+    if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${pad2(m)}-${pad2(d)}`;
+    }
+  }
+  const monthNamed = /(\d{1,2})\s+([\u0600-\u06FF]+)\s+(\d{4})/.exec(str);
+  if (monthNamed) {
+    const jd = Number(monthNamed[1]);
+    const monthToken = monthNamed[2].replace("\u0627\u0645\u0631\u062F\u0627\u062F", "\u0645\u0631\u062F\u0627\u062F").trim();
+    const jy = Number(monthNamed[3]);
+    const monthIndex = JALALI_MONTH_NAMES.findIndex((m) => m === monthToken);
+    if (monthIndex !== -1 && jy >= 1300 && jy <= 1500 && jd >= 1 && jd <= 31) {
+      return jalaliToIsoDate(jy, monthIndex + 1, jd);
+    }
+  }
+  const dt = new Date(str);
+  if (!Number.isNaN(dt.getTime())) {
+    return dt.toISOString().slice(0, 10);
+  }
+  return fallback;
+}
+function parseFlexibleDateToIsoTimestamp(raw, fallbackTimestamp) {
+  const fallback = fallbackTimestamp ?? (/* @__PURE__ */ new Date()).toISOString();
+  if (raw === null || raw === void 0) return fallback;
+  if (raw instanceof Date) {
+    return Number.isNaN(raw.getTime()) ? fallback : raw.toISOString();
+  }
+  const str = digitsToAscii(String(raw)).trim();
+  if (!str) return fallback;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    const dt = new Date(str);
+    if (!Number.isNaN(dt.getTime())) return dt.toISOString();
+  }
+  const dateIso = parseFlexibleDateToIso(str, "");
+  if (dateIso) {
+    return `${dateIso}T09:00:00.000Z`;
+  }
+  return fallback;
+}
 function formatDateToJalaliString(date) {
+  if (!date || Number.isNaN(date.getTime())) return "";
   const { jy, jm, jd } = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
   const mm = jm < 10 ? `0${jm}` : `${jm}`;
   const dd = jd < 10 ? `0${jd}` : `${jd}`;
@@ -743,9 +868,15 @@ function getJwtSecret() {
     return envSecret;
   }
   if (!globalForSecret.__dentflowJwtFallbackSecret) {
-    globalForSecret.__dentflowJwtFallbackSecret = crypto.randomBytes(32).toString("hex");
+    const seedSource = [
+      process.env.MONGODB_URI || "",
+      process.env.ADMIN_PASSWORD || "",
+      process.env.VERCEL_PROJECT_PRODUCTION_URL || "",
+      "dentflow-clinic-jwt-stable-key-v1"
+    ].join("|");
+    globalForSecret.__dentflowJwtFallbackSecret = crypto.createHash("sha256").update(seedSource).digest("hex");
     if (process.env.NODE_ENV === "production") {
-      console.warn("[DentFlow] JWT_SECRET is not set; using ephemeral secret for this instance.");
+      console.warn("[DentFlow] JWT_SECRET is not set; using deterministic derived secret.");
     }
   }
   return globalForSecret.__dentflowJwtFallbackSecret;
@@ -754,6 +885,14 @@ async function hashPassword(plain) {
   return bcrypt.hash(plain, 12);
 }
 async function verifyPassword(plain, hash) {
+  if (!hash) return false;
+  if (/^[a-f0-9]{64}$/i.test(hash)) {
+    const candidate = crypto.createHash("sha256").update(plain).digest("hex");
+    const a = Buffer.from(candidate, "hex");
+    const b = Buffer.from(hash.toLowerCase(), "hex");
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
   return bcrypt.compare(plain, hash);
 }
 function signStaffToken(payload) {
@@ -1031,6 +1170,7 @@ var bookingSchema = new Schema3(
     doctorId: { type: String, required: true, index: true },
     dateIso: { type: String, required: true, index: true },
     timeSlot: { type: String, required: true },
+    slotKey: { type: String, unique: true, sparse: true },
     fullName: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true, index: true },
     nationalId: { type: String, trim: true },
@@ -1047,13 +1187,6 @@ var bookingSchema = new Schema3(
     patientId: { type: String, index: true }
   },
   { timestamps: true }
-);
-bookingSchema.index(
-  { doctorId: 1, dateIso: 1, timeSlot: 1 },
-  {
-    unique: true,
-    partialFilterExpression: { status: { $ne: "cancelled" } }
-  }
 );
 var BookingModel = mongoose4.models.Booking || mongoose4.model("Booking", bookingSchema);
 
@@ -1197,7 +1330,7 @@ var patientSchema = new Schema12(
     nationalId: { type: String, trim: true, unique: true, sparse: true, index: true },
     email: { type: String, trim: true, lowercase: true },
     age: { type: Number },
-    gender: { type: String, enum: ["female", "male"], default: "female" },
+    gender: { type: String, enum: ["female", "male", "other"], default: "female" },
     bloodType: { type: String, trim: true },
     medicalHistory: {
       type: Schema12.Types.Mixed,
@@ -1341,80 +1474,47 @@ var DEFAULT_SITE_SETTINGS = {
   logoUrl: "/logo.svg",
   phone: "\u06F0\u06F2\u06F1-\u06F2\u06F2\u06F0\u06F0\u06F0\u06F0\u06F0\u06F0",
   phoneRaw: "02122000000",
-  emergencyPhone: "\u06F0\u06F9\u06F1\u06F2\u06F0\u06F0\u06F0\u06F0\u06F0\u06F0\u06F0",
-  emergencyBannerEnabled: true,
-  emergencyBannerText: "\u067E\u0630\u06CC\u0631\u0634 \u0627\u0648\u0631\u0698\u0627\u0646\u0633 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC (\u062F\u0631\u062F \u062D\u0627\u062F\u060C \u0634\u06A9\u0633\u062A\u06AF\u06CC \u06CC\u0627 \u0622\u0628\u0633\u0647): \u06F0\u06F9\u06F1\u06F2\u06F0\u06F0\u06F0\u06F0\u06F0\u06F0\u06F0",
+  emergencyPhone: "",
+  emergencyBannerEnabled: false,
+  emergencyBannerText: "",
   email: "info@dentflow.ir",
-  address: "\u062A\u0647\u0631\u0627\u0646\u060C \u062E\u06CC\u0627\u0628\u0627\u0646 \u0648\u0644\u06CC\u0639\u0635\u0631\u060C \u0628\u0627\u0644\u0627\u062A\u0631 \u0627\u0632 \u067E\u0627\u0631\u06A9 \u0633\u0627\u0639\u06CC\u060C \u067E\u0644\u0627\u06A9 \u06F1\u06F2\u06F4\u06F0\u060C \u0637\u0628\u0642\u0647 \u0633\u0648\u0645 (\u0646\u0645\u0648\u0646\u0647 \u2014 \u0627\u0632 \u067E\u0646\u0644 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0648\u06CC\u0631\u0627\u06CC\u0634 \u06A9\u0646\u06CC\u062F)",
+  address: "\u062A\u0647\u0631\u0627\u0646",
   latitude: 35.7448,
   longitude: 51.4105,
   workingHoursText: "\u0634\u0646\u0628\u0647 \u062A\u0627 \u0686\u0647\u0627\u0631\u0634\u0646\u0628\u0647 \u06F9:\u06F0\u06F0 \u0627\u0644\u06CC \u06F2\u06F0:\u06F0\u06F0 | \u067E\u0646\u062C\u0634\u0646\u0628\u0647 \u06F9:\u06F0\u06F0 \u0627\u0644\u06CC \u06F1\u06F5:\u06F0\u06F0",
   workingHoursStructured: [
     { days: "\u0634\u0646\u0628\u0647 \u062A\u0627 \u0686\u0647\u0627\u0631\u0634\u0646\u0628\u0647", hours: "\u06F0\u06F9:\u06F0\u06F0 \u0627\u0644\u06CC \u06F2\u06F0:\u06F0\u06F0" },
     { days: "\u067E\u0646\u062C\u0634\u0646\u0628\u0647", hours: "\u06F0\u06F9:\u06F0\u06F0 \u0627\u0644\u06CC \u06F1\u06F5:\u06F0\u06F0" },
-    { days: "\u062C\u0645\u0639\u0647 \u0648 \u062A\u0639\u0637\u06CC\u0644\u0627\u062A \u0631\u0633\u0645\u06CC", hours: "\u062A\u0639\u0637\u06CC\u0644 (\u0627\u0648\u0631\u0698\u0627\u0646\u0633 \u062A\u0644\u0641\u0646\u06CC \u0641\u0639\u0627\u0644)" }
+    { days: "\u062C\u0645\u0639\u0647", hours: "\u062A\u0639\u0637\u06CC\u0644" }
   ],
   socialLinks: {
-    instagram: "https://instagram.com",
-    telegram: "https://t.me",
-    whatsapp: "https://wa.me/989120000000"
+    instagram: "",
+    telegram: "",
+    whatsapp: ""
   },
   heroHeadline: "\u0644\u0628\u062E\u0646\u062F\u06CC \u0645\u0627\u0646\u062F\u06AF\u0627\u0631 \u0628\u0627 \u062F\u0642\u062A \u062F\u06CC\u062C\u06CC\u062A\u0627\u0644 \u0648 \u0622\u0631\u0627\u0645\u0634 \u0648\u0627\u0642\u0639\u06CC",
-  heroSubheadline: "\u062F\u0631 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u062F\u0646\u062A\u200C\u0641\u0644\u0648\u060C \u062F\u0631\u0645\u0627\u0646\u200C\u0647\u0627\u06CC \u0627\u06CC\u0645\u067E\u0644\u0646\u062A\u060C \u0637\u0631\u0627\u062D\u06CC \u0644\u0628\u062E\u0646\u062F\u060C \u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC \u0648 \u062F\u0631\u0645\u0627\u0646 \u0631\u06CC\u0634\u0647 \u0628\u0627 \u0628\u0647\u0631\u0647\u200C\u06AF\u06CC\u0631\u06CC \u0627\u0632 \u0627\u0633\u06A9\u0646 \u0633\u0647\u200C\u0628\u0639\u062F\u06CC \u0648 \u067E\u0631\u0648\u062A\u06A9\u0644\u200C\u0647\u0627\u06CC \u0627\u0633\u062A\u0631\u06CC\u0644\u06CC\u0632\u0627\u0633\u06CC\u0648\u0646 \u06A9\u0644\u0627\u0633 B \u0627\u0631\u0627\u0626\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.",
-  heroBadgeText: "\u0646\u0648\u0628\u062A \u0627\u0645\u0631\u0648\u0632 \u062F\u0631 \u062F\u0633\u062A\u0631\u0633 \u0627\u0633\u062A \u2713",
-  heroRatingText: "\u06F4\u066B\u06F9 \u0631\u0636\u0627\u06CC\u062A \u0645\u0631\u0627\u062C\u0639\u06CC\u0646 (\u0646\u0645\u0648\u0646\u0647 \u0646\u0645\u0627\u06CC\u0634\u06CC)",
-  aboutStory: "\u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0628\u0627 \u0647\u062F\u0641 \u062A\u063A\u06CC\u06CC\u0631 \u062A\u062C\u0631\u0628\u0647 \u0645\u0631\u0627\u062C\u0639\u0647\u200C\u06A9\u0646\u0646\u062F\u06AF\u0627\u0646 \u0627\u0632 \u062F\u0631\u0645\u0627\u0646\u200C\u0647\u0627\u06CC \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u0634\u06A9\u0644 \u06AF\u0631\u0641\u062A. \u0645\u0627 \u0628\u0627\u0648\u0631 \u062F\u0627\u0631\u06CC\u0645 \u0634\u0641\u0627\u0641\u06CC\u062A \u062F\u0631 \u0637\u0631\u062D \u062F\u0631\u0645\u0627\u0646\u060C \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u0645\u0648\u0627\u062F \u0627\u0633\u062A\u0627\u0646\u062F\u0627\u0631\u062F \u062F\u0627\u0631\u0627\u06CC \u062A\u0627\u06CC\u06CC\u062F\u06CC\u0647\u060C \u0631\u0639\u0627\u06CC\u062A \u062F\u0642\u06CC\u0642 \u0632\u0646\u062C\u06CC\u0631\u0647 \u0627\u0633\u062A\u0631\u06CC\u0644\u06CC\u0632\u0627\u0633\u06CC\u0648\u0646 \u0648 \u0627\u062D\u062A\u0631\u0627\u0645 \u0628\u0647 \u0632\u0645\u0627\u0646 \u0628\u06CC\u0645\u0627\u0631\u060C \u067E\u0627\u06CC\u0647 \u0627\u0635\u0644\u06CC \u0627\u0639\u062A\u0645\u0627\u062F \u0627\u0633\u062A.",
-  aboutValues: [
-    "\u0634\u0641\u0627\u0641\u06CC\u062A \u06A9\u0627\u0645\u0644 \u062F\u0631 \u0627\u0639\u0644\u0627\u0645 \u0647\u0632\u06CC\u0646\u0647 \u0648 \u0637\u0631\u062D \u062F\u0631\u0645\u0627\u0646 \u067E\u06CC\u0634 \u0627\u0632 \u0634\u0631\u0648\u0639 \u06A9\u0627\u0631",
-    "\u0628\u0647\u0631\u0647\u200C\u06AF\u06CC\u0631\u06CC \u0627\u0632 \u0627\u0633\u06A9\u0646\u0631 \u062F\u0627\u062E\u0644 \u062F\u0647\u0627\u0646\u06CC \u0633\u0647\u200C\u0628\u0639\u062F\u06CC \u0648 \u0631\u0627\u062F\u06CC\u0648\u06AF\u0631\u0627\u0641\u06CC \u062F\u06CC\u062C\u06CC\u062A\u0627\u0644 \u06A9\u0645\u200C\u062F\u0648\u0632",
-    "\u0627\u0633\u062A\u0631\u06CC\u0644\u06CC\u0632\u0627\u0633\u06CC\u0648\u0646 \u0627\u0628\u0632\u0627\u0631\u0647\u0627 \u0628\u0627 \u0627\u062A\u0648\u06A9\u0644\u0627\u0648 \u06A9\u0644\u0627\u0633 B \u0648 \u0628\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC \u062A\u06A9\u200C\u0646\u0641\u0631\u0647 \u0648\u06A9\u06CC\u0648\u0645",
-    "\u0645\u062F\u06CC\u0631\u06CC\u062A \u0627\u0636\u0637\u0631\u0627\u0628 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u0628\u0627 \u0628\u06CC\u200C\u062D\u0633\u06CC \u0645\u0648\u0636\u0639\u06CC \u0645\u062F\u0631\u0646 \u0648 \u0645\u062D\u06CC\u0637 \u0622\u0631\u0627\u0645\u0634\u200C\u0628\u062E\u0634"
-  ],
-  sterilizationProtocol: "\u062A\u0645\u0627\u0645\u06CC \u0627\u06CC\u0646\u0633\u062A\u0631\u0648\u0645\u0646\u062A\u200C\u0647\u0627\u06CC \u063A\u06CC\u0631 \u06CC\u06A9\u200C\u0628\u0627\u0631\u0645\u0635\u0631\u0641 \u067E\u0633 \u0627\u0632 \u0647\u0631 \u0628\u06CC\u0645\u0627\u0631 \u0634\u0633\u062A\u200C\u0648\u0634\u0648\u06CC \u0627\u0648\u0644\u062A\u0631\u0627\u0633\u0648\u0646\u06CC\u06A9 \u0634\u062F\u0647\u060C \u062F\u0631 \u067E\u06A9\u200C\u0647\u0627\u06CC \u0627\u0633\u062A\u0631\u06CC\u0644 \u062C\u062F\u0627\u06AF\u0627\u0646\u0647 \u0628\u0627 \u0646\u0634\u0627\u0646\u06AF\u0631 \u0634\u06CC\u0645\u06CC\u0627\u06CC\u06CC \u0628\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC \u0648 \u062F\u0631 \u0627\u062A\u0648\u06A9\u0644\u0627\u0648 \u06A9\u0644\u0627\u0633 B \u062A\u062D\u062A \u067E\u0627\u06CC\u0634 \u0631\u0648\u0632\u0627\u0646\u0647 \u0642\u0631\u0627\u0631 \u0645\u06CC\u200C\u06AF\u06CC\u0631\u0646\u062F.",
-  equipmentHighlights: [
-    "\u0627\u0633\u06A9\u0646\u0631 \u062F\u0627\u062E\u0644 \u062F\u0647\u0627\u0646\u06CC \u062F\u06CC\u062C\u06CC\u062A\u0627\u0644 \u0633\u0647\u200C\u0628\u0639\u062F\u06CC \u0628\u0631\u0627\u06CC \u0642\u0627\u0644\u0628\u200C\u06AF\u06CC\u0631\u06CC \u0628\u062F\u0648\u0646 \u062E\u0645\u06CC\u0631",
-    "\u0645\u0648\u062A\u0648\u0631 \u0631\u0648\u062A\u0627\u0631\u06CC \u0648 \u0627\u067E\u06A9\u0633 \u0644\u0648\u06A9\u06CC\u062A\u0648\u0631 \u0646\u0633\u0644 \u062C\u062F\u06CC\u062F \u0628\u0631\u0627\u06CC \u062F\u0642\u062A \u0628\u0627\u0644\u0627 \u062F\u0631 \u062F\u0631\u0645\u0627\u0646 \u0631\u06CC\u0634\u0647",
-    "\u0633\u0646\u0633\u0648\u0631 \u0631\u0627\u062F\u06CC\u0648\u06AF\u0631\u0627\u0641\u06CC \u062F\u06CC\u062C\u06CC\u062A\u0627\u0644 RVG \u0628\u0627 \u062D\u062F\u0627\u0642\u0644 \u062F\u0648\u0632 \u0627\u0634\u0639\u0647",
-    "\u0633\u06CC\u0633\u062A\u0645 \u0628\u0644\u06CC\u0686\u06CC\u0646\u06AF \u0628\u0627 \u06A9\u0646\u062A\u0631\u0644 \u062F\u0645\u0627\u06CC\u06CC \u062C\u0647\u062A \u06A9\u0627\u0647\u0634 \u062D\u0633\u0627\u0633\u06CC\u062A \u062F\u0646\u062F\u0627\u0646\u06CC"
-  ],
-  trustStats: [
-    { label: "\u0633\u0627\u0628\u0642\u0647 \u0641\u0639\u0627\u0644\u06CC\u062A \u062A\u062E\u0635\u0635\u06CC (\u0646\u0645\u0648\u0646\u0647)", value: "+\u06F1\u06F2 \u0633\u0627\u0644", isDemo: true },
-    { label: "\u067E\u0631\u0648\u0646\u062F\u0647 \u062F\u0631\u0645\u0627\u0646\u06CC \u062B\u0628\u062A\u200C\u0634\u062F\u0647 (\u0646\u0645\u0648\u0646\u0647)", value: "+\u06F4\u066C\u06F8\u06F0\u06F0", isDemo: true },
-    { label: "\u0645\u06CC\u0627\u0646\u06AF\u06CC\u0646 \u0631\u0636\u0627\u06CC\u062A \u0628\u06CC\u0645\u0627\u0631\u0627\u0646 (\u0646\u0645\u0648\u0646\u0647)", value: "\u06F9\u06F8\u066A", isDemo: true },
-    { label: "\u0628\u06CC\u0645\u0647 \u062A\u06A9\u0645\u06CC\u0644\u06CC \u0637\u0631\u0641 \u0642\u0631\u0627\u0631\u062F\u0627\u062F", value: "\u06F6 \u0628\u06CC\u0645\u0647", isDemo: true }
-  ],
+  heroSubheadline: "\u062F\u0631\u0645\u0627\u0646\u200C\u0647\u0627\u06CC \u062A\u062E\u0635\u0635\u06CC \u0627\u06CC\u0645\u067E\u0644\u0646\u062A\u060C \u0632\u06CC\u0628\u0627\u06CC\u06CC\u060C \u0627\u0631\u062A\u0648\u062F\u0646\u0633\u06CC \u0648 \u062F\u0631\u0645\u0627\u0646 \u0631\u06CC\u0634\u0647 \u0628\u0627 \u062A\u062C\u0647\u06CC\u0632\u0627\u062A \u062F\u06CC\u062C\u06CC\u062A\u0627\u0644 \u0648 \u067E\u0631\u0648\u062A\u06A9\u0644 \u0627\u0633\u062A\u0631\u06CC\u0644\u06CC\u0632\u0627\u0633\u06CC\u0648\u0646 \u0627\u0633\u062A\u0627\u0646\u062F\u0627\u0631\u062F.",
+  heroBadgeText: "\u0631\u0632\u0631\u0648 \u0646\u0648\u0628\u062A \u0622\u0646\u0644\u0627\u06CC\u0646",
+  heroRatingText: "",
+  aboutStory: "\u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0628\u0627 \u0631\u0648\u06CC\u06A9\u0631\u062F \u0634\u0641\u0627\u0641\u06CC\u062A \u062F\u0631 \u0637\u0631\u062D \u062F\u0631\u0645\u0627\u0646\u060C \u0631\u0639\u0627\u06CC\u062A \u0632\u0646\u062C\u06CC\u0631\u0647 \u0627\u0633\u062A\u0631\u06CC\u0644\u06CC\u0632\u0627\u0633\u06CC\u0648\u0646 \u0648 \u0628\u0647\u0631\u0647\u200C\u06AF\u06CC\u0631\u06CC \u0627\u0632 \u062A\u062C\u0647\u06CC\u0632\u0627\u062A \u062F\u06CC\u062C\u06CC\u062A\u0627\u0644 \u0631\u0648\u0632 \u062E\u062F\u0645\u0627\u062A \u062F\u0631\u0645\u0627\u0646\u06CC \u0648 \u0632\u06CC\u0628\u0627\u06CC\u06CC \u0627\u0631\u0627\u0626\u0647 \u0645\u06CC\u200C\u062F\u0647\u062F.",
+  aboutValues: [],
+  sterilizationProtocol: "\u062A\u0645\u0627\u0645\u06CC \u0627\u0628\u0632\u0627\u0631\u0647\u0627 \u067E\u0633 \u0627\u0632 \u0647\u0631 \u0628\u06CC\u0645\u0627\u0631 \u0634\u0633\u062A\u200C\u0648\u0634\u0648\u06CC \u0627\u0648\u0644\u062A\u0631\u0627\u0633\u0648\u0646\u06CC\u06A9 \u0634\u062F\u0647\u060C \u062F\u0631 \u0628\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC \u062A\u06A9\u200C\u0646\u0641\u0631\u0647 \u0648\u06A9\u06CC\u0648\u0645 \u0642\u0631\u0627\u0631 \u06AF\u0631\u0641\u062A\u0647 \u0648 \u062F\u0631 \u0627\u062A\u0648\u06A9\u0644\u0627\u0648 \u06A9\u0644\u0627\u0633 B \u0627\u0633\u062A\u0631\u06CC\u0644 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F.",
+  equipmentHighlights: [],
+  trustStats: [],
   installmentMinDownPaymentPercent: 35,
   installmentMaxMonths: 10,
   installmentMonthlyInterestPercent: 0,
-  installmentDescription: "\u0627\u0645\u06A9\u0627\u0646 \u067E\u0631\u062F\u0627\u062E\u062A \u0627\u0642\u0633\u0627\u0637\u06CC \u0627\u0632 \u06F3\u06F5\u066A \u067E\u06CC\u0634\u200C\u067E\u0631\u062F\u0627\u062E\u062A \u0648 \u0645\u0627\u0628\u0642\u06CC \u062F\u0631 \u0627\u0642\u0633\u0627\u0637 \u06F2 \u062A\u0627 \u06F1\u06F0 \u0645\u0627\u0647\u0647 \u0628\u062F\u0648\u0646 \u06A9\u0627\u0631\u0645\u0632\u062F \u0628\u0627 \u0686\u06A9 \u0635\u06CC\u0627\u062F\u06CC \u0645\u0639\u062A\u0628\u0631.",
-  insurances: [
-    { id: "ins-1", name: "\u0628\u06CC\u0645\u0647 \u062A\u06A9\u0645\u06CC\u0644\u06CC \u0627\u06CC\u0631\u0627\u0646", coverageNote: "\u067E\u0648\u0634\u0634 \u062E\u062F\u0645\u0627\u062A \u062C\u0631\u0627\u062D\u06CC\u060C \u06A9\u0634\u06CC\u062F\u0646\u060C \u067E\u0631\u06A9\u0631\u062F\u0646 \u0648 \u062F\u0631\u0645\u0627\u0646 \u0631\u06CC\u0634\u0647 \u062A\u0627 \u0633\u0642\u0641 \u0642\u0631\u0627\u0631\u062F\u0627\u062F", active: true },
-    { id: "ins-2", name: "\u0628\u06CC\u0645\u0647 \u062A\u06A9\u0645\u06CC\u0644\u06CC \u062F\u0627\u0646\u0627", coverageNote: "\u0627\u0631\u0627\u0626\u0647 \u0645\u0639\u0631\u0641\u06CC\u200C\u0646\u0627\u0645\u0647 \u0622\u0646\u0644\u0627\u06CC\u0646 \u0648 \u0635\u062F\u0648\u0631 \u0641\u0627\u06A9\u062A\u0648\u0631 \u0631\u0633\u0645\u06CC \u0628\u0631\u0627\u06CC \u062E\u062F\u0645\u0627\u062A \u0639\u0645\u0648\u0645\u06CC \u0648 \u062A\u062E\u0635\u0635\u06CC", active: true },
-    { id: "ins-3", name: "\u0628\u06CC\u0645\u0647 \u062A\u06A9\u0645\u06CC\u0644\u06CC \u0622\u062A\u06CC\u0647\u200C\u0633\u0627\u0632\u0627\u0646 \u062D\u0627\u0641\u0638", coverageNote: "\u067E\u0648\u0634\u0634 \u062F\u0631\u0645\u0627\u0646\u200C\u0647\u0627\u06CC \u067E\u0627\u06CC\u0647 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u0645\u0637\u0627\u0628\u0642 \u062A\u0639\u0631\u0641\u0647 \u0645\u0635\u0648\u0628", active: true },
-    { id: "ins-4", name: "\u0628\u06CC\u0645\u0647 \u062A\u06A9\u0645\u06CC\u0644\u06CC \u0622\u0633\u06CC\u0627", coverageNote: "\u0635\u062F\u0648\u0631 \u0635\u0648\u0631\u062A\u062D\u0633\u0627\u0628 \u0645\u0647\u0631\u0634\u062F\u0647 \u0645\u0639\u062A\u0628\u0631 \u062C\u0647\u062A \u062F\u0631\u06CC\u0627\u0641\u062A \u0647\u0632\u06CC\u0646\u0647 \u0627\u0632 \u06A9\u0627\u0631\u06AF\u0632\u0627\u0631\u06CC \u0628\u06CC\u0645\u0647", active: true },
-    { id: "ins-5", name: "\u0628\u06CC\u0645\u0647 \u062A\u06A9\u0645\u06CC\u0644\u06CC \u0633\u0627\u0645\u0627\u0646", coverageNote: "\u067E\u0648\u0634\u0634 \u062E\u062F\u0645\u0627\u062A \u062A\u0631\u0645\u06CC\u0645\u06CC\u060C \u062C\u0631\u0645\u200C\u06AF\u06CC\u0631\u06CC \u0648 \u062F\u0631\u0645\u0627\u0646 \u0631\u06CC\u0634\u0647 \u062F\u0631 \u0633\u0642\u0641 \u062A\u0639\u0647\u062F\u0627\u062A", active: true },
-    { id: "ins-6", name: "\u0628\u06CC\u0645\u0647 \u062A\u06A9\u0645\u06CC\u0644\u06CC SOS (\u06A9\u0645\u06A9\u200C\u0631\u0633\u0627\u0646 \u0627\u06CC\u0631\u0627\u0646)", coverageNote: "\u067E\u0630\u06CC\u0631\u0634 \u0645\u0633\u062A\u0642\u06CC\u0645 \u06CC\u0627 \u0635\u062F\u0648\u0631 \u0641\u0627\u06A9\u062A\u0648\u0631 \u0631\u0633\u0645\u06CC \u062C\u0647\u062A \u0628\u0627\u0632\u067E\u0631\u062F\u0627\u062E\u062A \u0633\u0631\u06CC\u0639", active: true }
-  ],
+  installmentDescription: "\u0627\u0645\u06A9\u0627\u0646 \u067E\u0631\u062F\u0627\u062E\u062A \u0627\u0642\u0633\u0627\u0637\u06CC \u0628\u062F\u0648\u0646 \u06A9\u0627\u0631\u0645\u0632\u062F \u0637\u0628\u0642 \u0637\u0631\u062D \u062F\u0631\u0645\u0627\u0646 \u0627\u0639\u0644\u0627\u0645\u200C\u0634\u062F\u0647 \u067E\u0633 \u0627\u0632 \u0645\u0639\u0627\u06CC\u0646\u0647.",
+  insurances: [],
   legalPages: {
-    privacyHtml: `<h2>\u062D\u0631\u06CC\u0645 \u062E\u0635\u0648\u0635\u06CC \u0628\u06CC\u0645\u0627\u0631\u0627\u0646 \u062F\u0631 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062A\u200C\u0641\u0644\u0648</h2>
-<p>\u062A\u0645\u0627\u0645\u06CC \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0647\u0648\u06CC\u062A\u06CC\u060C \u0634\u0645\u0627\u0631\u0647 \u062A\u0645\u0627\u0633\u060C \u0633\u0648\u0627\u0628\u0642 \u067E\u0632\u0634\u06A9\u06CC \u0648 \u062A\u0635\u0627\u0648\u06CC\u0631 \u0631\u0627\u062F\u06CC\u0648\u06AF\u0631\u0627\u0641\u06CC \u062B\u0628\u062A\u200C\u0634\u062F\u0647 \u062F\u0631 \u0633\u0627\u0645\u0627\u0646\u0647 \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0645\u062D\u0631\u0645\u0627\u0646\u0647 \u062A\u0644\u0642\u06CC \u0634\u062F\u0647 \u0648 \u0635\u0631\u0641\u0627\u064B \u062C\u0647\u062A \u0627\u0631\u0627\u0626\u0647 \u062E\u062F\u0645\u0627\u062A \u062F\u0631\u0645\u0627\u0646\u06CC \u0648 \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0646\u0648\u0628\u062A \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.</p>
-<h3>\u0627\u0635\u0648\u0644 \u062D\u0641\u0627\u0638\u062A \u0627\u0632 \u062F\u0627\u062F\u0647\u200C\u0647\u0627</h3>
-<ul>
-<li>\u0647\u06CC\u0686\u200C\u06CC\u06A9 \u0627\u0632 \u062A\u0635\u0627\u0648\u06CC\u0631 \u0642\u0628\u0644 \u0648 \u0628\u0639\u062F \u0627\u0632 \u062F\u0631\u0645\u0627\u0646 \u0628\u062F\u0648\u0646 \u0627\u062E\u0630 \u0631\u0636\u0627\u06CC\u062A \u06A9\u062A\u0628\u06CC \u0628\u06CC\u0645\u0627\u0631 \u0645\u0646\u062A\u0634\u0631 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F.</li>
-<li>\u062F\u0633\u062A\u0631\u0633\u06CC \u0628\u0647 \u067E\u0631\u0648\u0646\u062F\u0647 \u067E\u0632\u0634\u06A9\u06CC \u062A\u0646\u0647\u0627 \u0628\u0631\u0627\u06CC \u06A9\u0627\u062F\u0631 \u062F\u0631\u0645\u0627\u0646 \u0645\u062C\u0627\u0632 \u0648 \u062E\u0648\u062F \u0628\u06CC\u0645\u0627\u0631 (\u0627\u0632 \u0637\u0631\u06CC\u0642 \u0627\u062D\u0631\u0627\u0632 \u0647\u0648\u06CC\u062A OTP) \u0627\u0645\u06A9\u0627\u0646\u200C\u067E\u0630\u06CC\u0631 \u0627\u0633\u062A.</li>
-<li>\u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0628\u06CC\u0645\u0627\u0631\u0627\u0646 \u062F\u0631 \u0627\u062E\u062A\u06CC\u0627\u0631 \u0627\u0634\u062E\u0627\u0635 \u062B\u0627\u0644\u062B \u06CC\u0627 \u0634\u0631\u06A9\u062A\u200C\u0647\u0627\u06CC \u062A\u0628\u0644\u06CC\u063A\u0627\u062A\u06CC \u0642\u0631\u0627\u0631 \u0646\u0645\u06CC\u200C\u06AF\u06CC\u0631\u062F.</li>
-</ul>`,
-    termsHtml: `<h2>\u0642\u0648\u0627\u0646\u06CC\u0646 \u0648 \u0634\u0631\u0627\u06CC\u0637 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u062E\u062F\u0645\u0627\u062A \u0648 \u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC</h2>
-<p>\u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u0633\u0627\u0645\u0627\u0646\u0647 \u0631\u0632\u0631\u0648 \u0622\u0646\u0644\u0627\u06CC\u0646 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0628\u0647 \u0645\u0639\u0646\u0627\u06CC \u067E\u0630\u06CC\u0631\u0634 \u0634\u0631\u0627\u06CC\u0637 \u0632\u06CC\u0631 \u0627\u0633\u062A:</p>
-<ul>
-<li>\u0644\u0637\u0641\u0627\u064B \u062D\u062F\u0627\u0642\u0644 \u06F1\u06F5 \u062F\u0642\u06CC\u0642\u0647 \u067E\u06CC\u0634 \u0627\u0632 \u0632\u0645\u0627\u0646 \u0646\u0648\u0628\u062A \u062F\u0631 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062D\u0636\u0648\u0631 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u06CC\u062F.</li>
-<li>\u062F\u0631 \u0635\u0648\u0631\u062A \u0646\u06CC\u0627\u0632 \u0628\u0647 \u0644\u063A\u0648 \u06CC\u0627 \u062C\u0627\u0628\u0647\u200C\u062C\u0627\u06CC\u06CC \u0646\u0648\u0628\u062A\u060C \u062D\u062F\u0627\u06A9\u062B\u0631 \u062A\u0627 \u06F2\u06F4 \u0633\u0627\u0639\u062A \u067E\u06CC\u0634 \u0627\u0632 \u0632\u0645\u0627\u0646 \u062A\u0639\u06CC\u06CC\u0646\u200C\u0634\u062F\u0647 \u0627\u0632 \u0637\u0631\u06CC\u0642 \u0628\u062E\u0634 \xAB\u0631\u0647\u06AF\u06CC\u0631\u06CC \u0646\u0648\u0628\u062A\xBB \u06CC\u0627 \u062A\u0645\u0627\u0633 \u062A\u0644\u0641\u0646\u06CC \u0627\u0642\u062F\u0627\u0645 \u0641\u0631\u0645\u0627\u06CC\u06CC\u062F.</li>
-<li>\u062A\u0639\u0631\u0641\u0647\u200C\u0647\u0627\u06CC \u062F\u0631\u062C\u200C\u0634\u062F\u0647 \u062F\u0631 \u0633\u0627\u06CC\u062A \u0628\u0631\u0622\u0648\u0631\u062F \u067E\u0627\u06CC\u0647 \u0647\u0633\u062A\u0646\u062F \u0648 \u0647\u0632\u06CC\u0646\u0647 \u0646\u0647\u0627\u06CC\u06CC \u067E\u0633 \u0627\u0632 \u0645\u0639\u0627\u06CC\u0646\u0647 \u0628\u0627\u0644\u06CC\u0646\u06CC \u0648 \u0628\u0631\u0631\u0633\u06CC \u0631\u0627\u062F\u06CC\u0648\u06AF\u0631\u0627\u0641\u06CC \u0627\u0639\u0644\u0627\u0645 \u0645\u06CC\u200C\u0634\u0648\u062F.</li>
-</ul>`
+    privacyHtml: `<h2>\u062D\u0631\u06CC\u0645 \u062E\u0635\u0648\u0635\u06CC \u0628\u06CC\u0645\u0627\u0631\u0627\u0646</h2>
+<p>\u062A\u0645\u0627\u0645\u06CC \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0647\u0648\u06CC\u062A\u06CC\u060C \u0634\u0645\u0627\u0631\u0647 \u062A\u0645\u0627\u0633 \u0648 \u0633\u0648\u0627\u0628\u0642 \u067E\u0632\u0634\u06A9\u06CC \u062B\u0628\u062A\u200C\u0634\u062F\u0647 \u0645\u062D\u0631\u0645\u0627\u0646\u0647 \u0628\u0648\u062F\u0647 \u0648 \u0635\u0631\u0641\u0627\u064B \u062C\u0647\u062A \u0627\u0631\u0627\u0626\u0647 \u062E\u062F\u0645\u0627\u062A \u062F\u0631\u0645\u0627\u0646\u06CC \u0648 \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0646\u0648\u0628\u062A \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.</p>`,
+    termsHtml: `<h2>\u0642\u0648\u0627\u0646\u06CC\u0646 \u0648 \u0634\u0631\u0627\u06CC\u0637 \u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC</h2>
+<p>\u0644\u0637\u0641\u0627\u064B \u062D\u062F\u0627\u0642\u0644 \u06F1\u06F5 \u062F\u0642\u06CC\u0642\u0647 \u067E\u06CC\u0634 \u0627\u0632 \u0632\u0645\u0627\u0646 \u0646\u0648\u0628\u062A \u062F\u0631 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062D\u0636\u0648\u0631 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u06CC\u062F. \u062F\u0631 \u0635\u0648\u0631\u062A \u0646\u06CC\u0627\u0632 \u0628\u0647 \u0644\u063A\u0648 \u0646\u0648\u0628\u062A\u060C \u062D\u062F\u0627\u06A9\u062B\u0631 \u062A\u0627 \u06F2\u06F4 \u0633\u0627\u0639\u062A \u067E\u06CC\u0634 \u0627\u0632 \u0632\u0645\u0627\u0646 \u0646\u0648\u0628\u062A \u0627\u0642\u062F\u0627\u0645 \u0641\u0631\u0645\u0627\u06CC\u06CC\u062F.</p>`
   },
   trustBadgeHtml: "",
   notificationTemplates: {
-    bookingConfirmed: "\u0628\u06CC\u0645\u0627\u0631 \u06AF\u0631\u0627\u0645\u06CC {name}\u060C \u0646\u0648\u0628\u062A \u0634\u0645\u0627 \u062F\u0631 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0628\u0631\u0627\u06CC \u062A\u0627\u0631\u06CC\u062E {date} \u0633\u0627\u0639\u062A {time} \u062A\u0627\u06CC\u06CC\u062F \u0634\u062F. \u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC: {code}",
+    bookingConfirmed: "\u0628\u06CC\u0645\u0627\u0631 \u06AF\u0631\u0627\u0645\u06CC {name}\u060C \u0646\u0648\u0628\u062A \u0634\u0645\u0627 \u062F\u0631 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0628\u0631\u0627\u06CC \u062A\u0627\u0631\u06CC\u062E {date} \u0633\u0627\u0639\u062A {time} \u062B\u0628\u062A \u0634\u062F. \u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC: {code}",
     bookingReminder: "\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u0646\u0648\u0628\u062A \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062A\u200C\u0641\u0644\u0648: \u0641\u0631\u062F\u0627 \u0633\u0627\u0639\u062A {time} \u0645\u0646\u062A\u0638\u0631 \u062D\u0636\u0648\u0631 \u0634\u0645\u0627 \u0647\u0633\u062A\u06CC\u0645. \u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC: {code}",
     bookingCancelled: "\u0628\u06CC\u0645\u0627\u0631 \u06AF\u0631\u0627\u0645\u06CC {name}\u060C \u0646\u0648\u0628\u062A \u0634\u0645\u0627 \u0628\u0627 \u06A9\u062F {code} \u062F\u0631 \u062A\u0627\u0631\u06CC\u062E {date} \u0644\u063A\u0648 \u06AF\u0631\u062F\u06CC\u062F.",
     otpMessage: "\u06A9\u062F \u062A\u0627\u06CC\u06CC\u062F \u0648\u0631\u0648\u062F \u0628\u0647 \u067E\u0648\u0631\u062A\u0627\u0644 \u0628\u06CC\u0645\u0627\u0631\u0627\u0646 \u062F\u0646\u062A\u200C\u0641\u0644\u0648: {code} (\u0645\u0639\u062A\u0628\u0631 \u0628\u0647 \u0645\u062F\u062A \u06F2 \u062F\u0642\u06CC\u0642\u0647)"
@@ -1423,30 +1523,16 @@ var DEFAULT_SITE_SETTINGS = {
 var DEFAULT_AI_SETTINGS = {
   enabled: true,
   assistantName: "\u062F\u0633\u062A\u06CC\u0627\u0631 \u0647\u0648\u0634\u0645\u0646\u062F \u062F\u0646\u062A\u200C\u0641\u0644\u0648",
-  greeting: "\u0633\u0644\u0627\u0645! \u0645\u0646 \u062F\u0633\u062A\u06CC\u0627\u0631 \u0647\u0648\u0634\u0645\u0646\u062F \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0647\u0633\u062A\u0645. \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u06CC\u062F \u062F\u0631\u0628\u0627\u0631\u0647 \u062E\u062F\u0645\u0627\u062A\u060C \u0628\u0631\u0622\u0648\u0631\u062F \u0647\u0632\u06CC\u0646\u0647\u060C \u0627\u0642\u0633\u0627\u0637\u060C \u0645\u0631\u0627\u0642\u0628\u062A\u200C\u0647\u0627\u06CC \u0628\u0639\u062F \u0627\u0632 \u062F\u0631\u0645\u0627\u0646 \u06CC\u0627 \u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0627\u0632 \u0645\u0646 \u0628\u067E\u0631\u0633\u06CC\u062F.",
+  greeting: "\u0633\u0644\u0627\u0645! \u0645\u0646 \u062F\u0633\u062A\u06CC\u0627\u0631 \u0647\u0648\u0634\u0645\u0646\u062F \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0647\u0633\u062A\u0645. \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u06CC\u062F \u062F\u0631\u0628\u0627\u0631\u0647 \u062E\u062F\u0645\u0627\u062A\u060C \u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0648 \u0645\u0631\u0627\u0642\u0628\u062A\u200C\u0647\u0627\u06CC \u062F\u0631\u0645\u0627\u0646\u06CC \u0627\u0632 \u0645\u0646 \u0628\u067E\u0631\u0633\u06CC\u062F.",
   systemPrompt: "\u0634\u0645\u0627 \u062F\u0633\u062A\u06CC\u0627\u0631 \u0622\u0645\u0648\u0632\u0634\u06CC \u0648 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u0645\u0631\u0627\u062C\u0639\u06CC\u0646 \u06A9\u0644\u06CC\u0646\u06CC\u06A9 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC \u062F\u0646\u062A\u200C\u0641\u0644\u0648 \u0647\u0633\u062A\u06CC\u062F. \u0628\u0627 \u0644\u062D\u0646 \u06AF\u0631\u0645\u060C \u0634\u0641\u0627\u0641\u060C \u062D\u0631\u0641\u0647\u200C\u0627\u06CC \u0648 \u0648\u0627\u0642\u0639\u200C\u0628\u06CC\u0646\u0627\u0646\u0647 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC\u06CC \u06A9\u0646\u06CC\u062F.",
   quickReplies: [
-    "\u0647\u0632\u06CC\u0646\u0647 \u0627\u06CC\u0645\u067E\u0644\u0646\u062A \u0648 \u0634\u0631\u0627\u06CC\u0637 \u0627\u0642\u0633\u0627\u0637 \u0686\u0637\u0648\u0631 \u0627\u0633\u062A\u061F",
-    "\u0641\u0631\u0642 \u0644\u0645\u06CC\u0646\u062A \u0633\u0631\u0627\u0645\u06CC\u06A9\u06CC \u0648 \u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A \u0686\u06CC\u0633\u062A\u061F",
-    "\u0686\u0637\u0648\u0631 \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u0645 \u0646\u0648\u0628\u062A \u0622\u0646\u0644\u0627\u06CC\u0646 \u0631\u0632\u0631\u0648 \u06A9\u0646\u0645\u061F",
+    "\u0634\u0631\u0627\u06CC\u0637 \u0646\u0648\u0628\u062A\u200C\u062F\u0647\u06CC \u0622\u0646\u0644\u0627\u06CC\u0646 \u0686\u06AF\u0648\u0646\u0647 \u0627\u0633\u062A\u061F",
+    "\u062A\u0641\u0627\u0648\u062A \u0644\u0645\u06CC\u0646\u062A \u0633\u0631\u0627\u0645\u06CC\u06A9\u06CC \u0648 \u06A9\u0627\u0645\u067E\u0648\u0632\u06CC\u062A \u0686\u06CC\u0633\u062A\u061F",
     "\u0645\u0631\u0627\u0642\u0628\u062A\u200C\u0647\u0627\u06CC \u0628\u0639\u062F \u0627\u0632 \u0639\u0635\u0628\u200C\u06A9\u0634\u06CC \u0686\u06CC\u0633\u062A\u061F"
   ]
 };
 var DEFAULT_SCHEDULE_SETTINGS = {
-  // Sample Iran official holidays preloaded (editable from Admin -> Schedule Settings)
-  closedDatesIso: [
-    "2026-03-21",
-    "2026-03-22",
-    "2026-03-23",
-    "2026-03-24",
-    "2026-04-01",
-    "2026-04-02",
-    "2026-06-04",
-    "2026-06-05",
-    "2027-02-11",
-    "2027-03-21",
-    "2027-03-22"
-  ],
+  closedDatesIso: [],
   bookingWindowDays: 45,
   minNoticeHours: 3,
   defaultSlotDurationMinutes: 30
@@ -2066,10 +2152,285 @@ function stripMongoFields(doc) {
   delete copy.__v;
   return copy;
 }
+function makeAsciiSlug(raw, prefix, fallbackSeed) {
+  const base = toEnglishDigits(String(raw ?? "")).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (base.length >= 2) return base.slice(0, 80);
+  const hash = crypto2.createHash("md5").update(fallbackSeed).digest("hex").slice(0, 8);
+  return `${prefix}-${hash}`;
+}
+function parsePriceNumber(val) {
+  if (typeof val === "number" && Number.isFinite(val)) return Math.max(0, Math.round(val));
+  const ascii = toEnglishDigits(String(val ?? "")).replace(/[^\d]/g, "");
+  if (!ascii) return 0;
+  return Math.max(0, Number(ascii) || 0);
+}
+function parseReadTimeMinutes(val) {
+  if (typeof val === "number" && Number.isFinite(val) && val > 0) return Math.round(val);
+  const ascii = toEnglishDigits(String(val ?? ""));
+  const parsed = parseInt(ascii, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(60, parsed) : 5;
+}
+function normalizeSiteSettingsRecord(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const defaults = structuredClone(DEFAULT_SITE_SETTINGS);
+  const rawPhone = String(src.phone ?? defaults.phone);
+  const derivedPhoneRaw = String(src.phoneRaw ?? "").trim() || toEnglishDigits(rawPhone).replace(/[^\d+]/g, "") || defaults.phoneRaw;
+  const rawSocial = src.socialLinks && typeof src.socialLinks === "object" ? src.socialLinks : {};
+  const rawLegal = src.legalPages && typeof src.legalPages === "object" ? src.legalPages : {};
+  const rawNotif = src.notificationTemplates && typeof src.notificationTemplates === "object" ? src.notificationTemplates : {};
+  return {
+    ...defaults,
+    clinicName: String(src.clinicName || src.name || defaults.clinicName),
+    tagline: String(src.tagline ?? defaults.tagline),
+    logoUrl: typeof src.logoUrl === "string" ? src.logoUrl : defaults.logoUrl,
+    phone: rawPhone,
+    phoneRaw: derivedPhoneRaw,
+    emergencyPhone: String(src.emergencyPhone ?? defaults.emergencyPhone),
+    emergencyBannerEnabled: typeof src.emergencyBannerEnabled === "boolean" ? src.emergencyBannerEnabled : defaults.emergencyBannerEnabled,
+    emergencyBannerText: String(src.emergencyBannerText ?? defaults.emergencyBannerText),
+    email: String(src.email ?? defaults.email),
+    address: String(src.address ?? defaults.address),
+    latitude: typeof src.latitude === "number" && Number.isFinite(src.latitude) ? src.latitude : defaults.latitude,
+    longitude: typeof src.longitude === "number" && Number.isFinite(src.longitude) ? src.longitude : defaults.longitude,
+    workingHoursText: String(src.workingHoursText ?? src.workingHours ?? defaults.workingHoursText),
+    workingHoursStructured: Array.isArray(src.workingHoursStructured) ? src.workingHoursStructured : defaults.workingHoursStructured,
+    socialLinks: {
+      instagram: String(rawSocial.instagram ?? src.instagram ?? defaults.socialLinks.instagram ?? ""),
+      telegram: String(rawSocial.telegram ?? src.telegram ?? defaults.socialLinks.telegram ?? ""),
+      whatsapp: String(rawSocial.whatsapp ?? src.whatsapp ?? defaults.socialLinks.whatsapp ?? ""),
+      bale: rawSocial.bale ? String(rawSocial.bale) : void 0,
+      eitaa: rawSocial.eitaa ? String(rawSocial.eitaa) : void 0
+    },
+    heroHeadline: String(src.heroHeadline || src.heroTitle || defaults.heroHeadline),
+    heroSubheadline: String(src.heroSubheadline || src.heroSubtitle || defaults.heroSubheadline),
+    heroBadgeText: String(src.heroBadgeText ?? defaults.heroBadgeText),
+    heroRatingText: String(src.heroRatingText ?? defaults.heroRatingText),
+    aboutStory: String(src.aboutStory ?? defaults.aboutStory),
+    aboutValues: Array.isArray(src.aboutValues) ? src.aboutValues.map(String) : defaults.aboutValues,
+    sterilizationProtocol: String(src.sterilizationProtocol ?? defaults.sterilizationProtocol),
+    equipmentHighlights: Array.isArray(src.equipmentHighlights) ? src.equipmentHighlights.map(String) : defaults.equipmentHighlights,
+    trustStats: Array.isArray(src.trustStats) ? src.trustStats : defaults.trustStats,
+    installmentMinDownPaymentPercent: typeof src.installmentMinDownPaymentPercent === "number" ? src.installmentMinDownPaymentPercent : defaults.installmentMinDownPaymentPercent,
+    installmentMaxMonths: typeof src.installmentMaxMonths === "number" ? src.installmentMaxMonths : defaults.installmentMaxMonths,
+    installmentMonthlyInterestPercent: typeof src.installmentMonthlyInterestPercent === "number" ? src.installmentMonthlyInterestPercent : defaults.installmentMonthlyInterestPercent,
+    installmentDescription: String(src.installmentDescription ?? defaults.installmentDescription),
+    insurances: Array.isArray(src.insurances) ? src.insurances : defaults.insurances,
+    legalPages: {
+      privacyHtml: String(rawLegal.privacyHtml ?? defaults.legalPages.privacyHtml),
+      termsHtml: String(rawLegal.termsHtml ?? defaults.legalPages.termsHtml)
+    },
+    trustBadgeHtml: String(src.trustBadgeHtml ?? defaults.trustBadgeHtml),
+    notificationTemplates: {
+      bookingConfirmed: String(rawNotif.bookingConfirmed ?? defaults.notificationTemplates.bookingConfirmed),
+      bookingReminder: String(rawNotif.bookingReminder ?? defaults.notificationTemplates.bookingReminder),
+      bookingCancelled: String(rawNotif.bookingCancelled ?? defaults.notificationTemplates.bookingCancelled),
+      otpMessage: String(rawNotif.otpMessage ?? defaults.notificationTemplates.otpMessage)
+    }
+  };
+}
+function normalizeAiSettingsRecord(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const defaults = structuredClone(DEFAULT_AI_SETTINGS);
+  return {
+    enabled: typeof src.enabled === "boolean" ? src.enabled : defaults.enabled,
+    assistantName: String(src.assistantName ?? defaults.assistantName),
+    greeting: String(src.greeting ?? defaults.greeting),
+    systemPrompt: String(src.systemPrompt ?? defaults.systemPrompt),
+    quickReplies: Array.isArray(src.quickReplies) ? src.quickReplies.map(String) : defaults.quickReplies
+  };
+}
+function normalizePatientRecord(rawDoc) {
+  const base = stripMongoFields(rawDoc);
+  const patId = String(base.id || generateId("pat"));
+  const rawNat = typeof base.nationalId === "string" ? toEnglishDigits(base.nationalId).trim() : "";
+  const nationalId = rawNat.length > 0 ? rawNat : void 0;
+  const rawGender = String(base.gender || "female").toLowerCase();
+  const gender = rawGender === "male" ? "male" : rawGender === "other" ? "other" : "female";
+  const rawMh = base.medicalHistory && typeof base.medicalHistory === "object" ? base.medicalHistory : {};
+  const legacyNote = [base.history, base.notes, rawMh.notes].filter((x) => typeof x === "string" && x.trim()).join("\n");
+  const medicalHistory = {
+    allergies: String(rawMh.allergies ?? ""),
+    medications: String(rawMh.medications ?? ""),
+    systemicDiseases: Array.isArray(rawMh.systemicDiseases) ? rawMh.systemicDiseases.map(String) : [],
+    smoking: Boolean(rawMh.smoking),
+    pregnancy: Boolean(rawMh.pregnancy),
+    ...legacyNote ? { notes: legacyNote } : {}
+  };
+  const rawChat = Array.isArray(base.chat) ? base.chat : [];
+  const chat = rawChat.map((m, idx) => {
+    const msg = m && typeof m === "object" ? m : {};
+    const senderRaw = String(msg.sender || "clinic").toLowerCase();
+    const sender = senderRaw === "patient" ? "patient" : "clinic";
+    const subjectStr = typeof msg.subject === "string" && msg.subject.trim() ? `${msg.subject.trim()}: ` : "";
+    const text = String(msg.text ?? msg.message ?? "");
+    const createdAt = msg.createdAt ? parseFlexibleDateToIsoTimestamp(msg.createdAt) : parseFlexibleDateToIsoTimestamp(msg.date);
+    const read = typeof msg.read === "boolean" ? msg.read : msg.status !== "unread";
+    return {
+      id: String(msg.id || `ch-${idx}-${patId}`),
+      sender,
+      text: text.startsWith(subjectStr) ? text : `${subjectStr}${text}`,
+      createdAt,
+      read
+    };
+  });
+  const phoneClean = normalizeIranianPhone(String(base.phone || "")) || String(base.phone || "");
+  return {
+    id: patId,
+    fullName: String(base.fullName || base.name || "\u0628\u06CC\u0645\u0627\u0631"),
+    phone: phoneClean,
+    ...nationalId ? { nationalId } : {},
+    ...typeof base.email === "string" && base.email.trim() ? { email: base.email.trim().toLowerCase() } : {},
+    ...typeof base.age === "number" && Number.isFinite(base.age) ? { age: base.age } : {},
+    gender,
+    ...typeof base.bloodType === "string" && base.bloodType.trim() ? { bloodType: base.bloodType.trim() } : {},
+    medicalHistory,
+    dentalChart: migrateUniversalToFdi(
+      base.dentalChart && typeof base.dentalChart === "object" ? base.dentalChart : {}
+    ),
+    treatmentPlan: Array.isArray(base.treatmentPlan) ? base.treatmentPlan : [],
+    visitNotes: Array.isArray(base.visitNotes) ? base.visitNotes : [],
+    prescriptions: Array.isArray(base.prescriptions) ? base.prescriptions : [],
+    documents: Array.isArray(base.documents) ? base.documents : [],
+    chat,
+    createdAt: base.createdAt ? parseFlexibleDateToIsoTimestamp(base.createdAt) : void 0,
+    updatedAt: base.updatedAt ? parseFlexibleDateToIsoTimestamp(base.updatedAt) : void 0
+  };
+}
+function buildBookingSlotKey(doctorId, dateIso, timeSlot, status) {
+  if (status === "cancelled") return void 0;
+  if (!doctorId || !dateIso || !/^\d{2}:\d{2}$/.test(timeSlot)) return void 0;
+  return `${doctorId}|${dateIso}|${timeSlot}`;
+}
+function normalizeBookingRecord(rawDoc) {
+  const base = stripMongoFields(rawDoc);
+  const bkId = String(base.id || generateId("bk"));
+  const rawCode = String(base.trackingCode || (bkId.toUpperCase().startsWith("DF-") ? bkId : "")).trim().toUpperCase();
+  const trackingCode = rawCode || `DF-${crypto2.createHash("md5").update(bkId).digest("hex").slice(0, 6).toUpperCase()}`;
+  const dateIso = parseFlexibleDateToIso(base.dateIso ?? base.date ?? base.createdAt);
+  const timeSlot = String(base.timeSlot || "09:00");
+  const doctorId = String(base.doctorId || "any");
+  const status = String(base.status || "pending") || "pending";
+  const rawNat = typeof base.nationalId === "string" ? toEnglishDigits(base.nationalId).trim() : "";
+  const phoneClean = normalizeIranianPhone(String(base.phone || "")) || String(base.phone || "");
+  const slotKey = buildBookingSlotKey(doctorId, dateIso, timeSlot, status);
+  return {
+    id: bkId,
+    trackingCode,
+    serviceId: String(base.serviceId || "general"),
+    doctorId,
+    dateIso,
+    timeSlot,
+    ...slotKey ? { slotKey } : {},
+    fullName: String(base.fullName || base.name || "\u0645\u0631\u0627\u062C\u0639"),
+    phone: phoneClean,
+    ...rawNat ? { nationalId: rawNat } : {},
+    ...typeof base.email === "string" && base.email.trim() ? { email: base.email.trim().toLowerCase() } : {},
+    isFirstVisit: typeof base.isFirstVisit === "boolean" ? base.isFirstVisit : true,
+    ...typeof base.notes === "string" && base.notes.trim() ? { notes: base.notes.trim() } : {},
+    status,
+    ...typeof (base.adminNote ?? base.adminComment) === "string" && String(base.adminNote ?? base.adminComment).trim() ? { adminNote: String(base.adminNote ?? base.adminComment).trim() } : {},
+    ...typeof base.patientId === "string" && base.patientId.trim() ? { patientId: base.patientId.trim() } : {},
+    createdAt: parseFlexibleDateToIsoTimestamp(base.createdAt),
+    ...base.updatedAt ? { updatedAt: parseFlexibleDateToIsoTimestamp(base.updatedAt) } : {}
+  };
+}
+function normalizeServiceRecord(rawDoc, idx = 0) {
+  const base = stripMongoFields(rawDoc);
+  const id = String(base.id || generateId("srv"));
+  const title = String(base.title || "\u062E\u062F\u0645\u062A \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC");
+  const slug = makeAsciiSlug(base.slug || id, "srv", `${id}-${title}`);
+  const shortDescription = String(base.shortDescription || base.description || title);
+  const fullDescription = String(base.fullDescription || base.details || base.description || shortDescription);
+  return {
+    id,
+    slug,
+    title,
+    shortDescription,
+    fullDescription,
+    iconName: String(base.iconName || "ShieldCheck"),
+    coverImage: String(base.coverImage || base.imageUrl || CLINIC_IMAGES.dentalExam),
+    priceFrom: parsePriceNumber(base.priceFrom ?? base.priceEst ?? 0),
+    ...base.priceTo !== void 0 ? { priceTo: parsePriceNumber(base.priceTo) } : {},
+    durationMinutes: Number(base.durationMinutes) || 30,
+    sessionsCount: String(base.sessionsCount || "\u0637\u0628\u0642 \u0645\u0639\u0627\u06CC\u0646\u0647"),
+    recoveryTime: String(base.recoveryTime || "\u0645\u0637\u0627\u0628\u0642 \u062F\u0633\u062A\u0648\u0631 \u067E\u0632\u0634\u06A9"),
+    idealFor: Array.isArray(base.idealFor) ? base.idealFor.map(String) : [],
+    steps: Array.isArray(base.steps) ? base.steps : [],
+    faqs: Array.isArray(base.faqs) ? base.faqs : [],
+    active: base.active !== false,
+    order: typeof base.order === "number" ? base.order : idx + 1
+  };
+}
+function normalizeDoctorRecord(rawDoc) {
+  const base = stripMongoFields(rawDoc);
+  const id = String(base.id || generateId("doc"));
+  const fullName = String(base.fullName || base.name || "\u067E\u0632\u0634\u06A9 \u06A9\u0644\u06CC\u0646\u06CC\u06A9");
+  return {
+    id,
+    slug: makeAsciiSlug(base.slug || id, "doc", `${id}-${fullName}`),
+    fullName,
+    specialty: String(base.specialty || "\u062C\u0631\u0627\u062D \u0648 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9"),
+    medicalCouncilNumber: String(base.medicalCouncilNumber || ""),
+    bio: String(base.bio || ""),
+    education: String(base.education || ""),
+    experienceYears: Number(base.experienceYears) || 0,
+    avatarUrl: String(base.avatarUrl || base.imageUrl || CLINIC_IMAGES.teamAtWork),
+    serviceIds: Array.isArray(base.serviceIds) ? base.serviceIds.map(String) : [],
+    weeklySchedule: Array.isArray(base.weeklySchedule) ? base.weeklySchedule : [],
+    daysOff: Array.isArray(base.daysOff) ? base.daysOff.map(String) : [],
+    active: base.active !== false
+  };
+}
+function normalizeArticleRecord(rawDoc) {
+  const base = stripMongoFields(rawDoc);
+  const id = String(base.id || generateId("art"));
+  const title = String(base.title || "\u0645\u0642\u0627\u0644\u0647 \u0639\u0644\u0645\u06CC");
+  return {
+    id,
+    slug: makeAsciiSlug(base.slug || `art-${id}`, "art", `${id}-${title}`),
+    title,
+    excerpt: String(base.excerpt || ""),
+    content: String(base.content || ""),
+    category: String(base.category || "\u0633\u0644\u0627\u0645\u062A \u062F\u0647\u0627\u0646"),
+    tags: Array.isArray(base.tags) ? base.tags.map(String) : [],
+    coverImage: String(base.coverImage || base.imageUrl || CLINIC_IMAGES.smileWhite),
+    readTimeMinutes: parseReadTimeMinutes(base.readTimeMinutes ?? base.readTime),
+    status: String(base.status || "published") || "published",
+    publishedAt: parseFlexibleDateToIsoTimestamp(base.publishedAt ?? base.date ?? base.createdAt),
+    authorName: String(base.authorName || "\u062A\u06CC\u0645 \u0639\u0644\u0645\u06CC \u06A9\u0644\u06CC\u0646\u06CC\u06A9"),
+    ...typeof base.seoTitle === "string" && base.seoTitle ? { seoTitle: base.seoTitle } : {},
+    ...typeof base.seoDescription === "string" && base.seoDescription ? { seoDescription: base.seoDescription } : {},
+    featured: Boolean(base.featured)
+  };
+}
+function normalizeTransactionRecord(rawDoc) {
+  const base = stripMongoFields(rawDoc);
+  const id = String(base.id || generateId("tx"));
+  return {
+    id,
+    type: base.type === "expense" ? "expense" : "income",
+    amount: Number(base.amount) || 0,
+    category: String(base.category || "\u062E\u062F\u0645\u0627\u062A \u062F\u0631\u0645\u0627\u0646\u06CC"),
+    dateIso: parseFlexibleDateToIso(base.dateIso ?? base.date ?? base.createdAt),
+    description: String(base.description || ""),
+    paymentMethod: String(base.paymentMethod || "card") || "card",
+    ...base.chequeSayad ? { chequeSayad: String(base.chequeSayad) } : {},
+    ...base.chequeDueDateIso ? { chequeDueDateIso: String(base.chequeDueDateIso) } : {},
+    ...base.patientId ? { patientId: String(base.patientId) } : {},
+    ...base.invoiceId ? { invoiceId: String(base.invoiceId) } : {},
+    createdAt: base.createdAt ? parseFlexibleDateToIsoTimestamp(base.createdAt) : void 0
+  };
+}
 async function migrateLegacyDataIfPresent() {
   if (!isDbConnected() || !mongoose18.connection.db) return;
   const db = mongoose18.connection.db;
   try {
+    await BookingModel.collection.dropIndex("doctorId_1_dateIso_1_timeSlot_1").catch(() => {
+    });
+    await PatientModel.updateMany({ nationalId: "" }, { $unset: { nationalId: 1 } }).catch(() => {
+    });
+    await BookingModel.updateMany({ nationalId: "" }, { $unset: { nationalId: 1 } }).catch(() => {
+    });
     const modelsToBackfill = [
       PatientModel,
       BookingModel,
@@ -2090,142 +2451,319 @@ async function migrateLegacyDataIfPresent() {
       }
     }
     const collections = await db.listCollections().toArray();
+    const uploadedCol = collections.find((c) => /^uploaded_?images?$/i.test(c.name));
+    if (uploadedCol) {
+      const legacyImages = await db.collection(uploadedCol.name).find({}).toArray();
+      for (const rawImg of legacyImages) {
+        const fileName = String(rawImg.fileName || rawImg.filename || rawImg.name || rawImg.id || "");
+        if (!fileName) continue;
+        const exists = await ImageAssetModel.findOne({ fileName }).lean();
+        if (!exists && rawImg.data) {
+          let buf = null;
+          if (Buffer.isBuffer(rawImg.data)) {
+            buf = rawImg.data;
+          } else if (rawImg.data?.buffer) {
+            buf = Buffer.from(rawImg.data.buffer);
+          } else if (typeof rawImg.data === "string") {
+            const cleaned = rawImg.data.replace(/^data:[^;]+;base64,/, "");
+            buf = Buffer.from(cleaned, "base64");
+          }
+          if (buf && buf.length > 0) {
+            await ImageAssetModel.findOneAndUpdate(
+              { fileName },
+              {
+                $setOnInsert: {
+                  fileName,
+                  mimeType: String(rawImg.mimeType || rawImg.contentType || "image/png"),
+                  data: buf,
+                  size: Number(rawImg.size || buf.length)
+                }
+              },
+              { upsert: true }
+            ).catch(() => {
+            });
+          }
+        }
+      }
+    }
     const legacyCol = collections.find(
       (c) => /^(clinic_?states?|clinicstate|dentflow_?state)$/i.test(c.name)
     );
     if (legacyCol) {
       const legacyDoc = await db.collection(legacyCol.name).findOne({});
+      const migrationMarker = await ConfigModel.findOne({ key: "_legacy_v2_migrated" }).lean();
+      const firstRunV2 = !migrationMarker;
       if (legacyDoc) {
-        console.log(`[DentFlow Migration] Detected legacy clinic state in "${legacyCol.name}". Preserving data...`);
+        console.log(`[DentFlow Migration] Reading legacy clinic state from "${legacyCol.name}" (firstRunV2=${firstRunV2})...`);
+        if (legacyDoc.adminCredentials && typeof legacyDoc.adminCredentials === "object") {
+          const creds = legacyDoc.adminCredentials;
+          const uname = String(creds.username || "").trim().toLowerCase();
+          const pHash = String(creds.passwordHash || "").trim();
+          if (uname && pHash) {
+            await StaffUserModel.findOneAndUpdate(
+              { username: uname },
+              {
+                $setOnInsert: {
+                  id: generateId("staff"),
+                  username: uname,
+                  passwordHash: pHash,
+                  fullName: "\u0645\u062F\u06CC\u0631 \u06A9\u0644\u06CC\u0646\u06CC\u06A9",
+                  role: "admin",
+                  active: true,
+                  mustChangePassword: false
+                }
+              },
+              { upsert: true }
+            ).catch(() => {
+            });
+          }
+        }
+        if (Array.isArray(legacyDoc.staffUsers)) {
+          for (const rawStaff of legacyDoc.staffUsers) {
+            const st = rawStaff;
+            const uname = String(st.username || "").trim().toLowerCase();
+            if (!uname) continue;
+            await StaffUserModel.findOneAndUpdate(
+              { username: uname },
+              {
+                $setOnInsert: {
+                  id: String(st.id || generateId("staff")),
+                  username: uname,
+                  passwordHash: String(st.passwordHash || ""),
+                  fullName: String(st.fullName || uname),
+                  role: st.role || "admin",
+                  doctorId: st.doctorId ? String(st.doctorId) : void 0,
+                  active: st.active !== false,
+                  mustChangePassword: Boolean(st.mustChangePassword)
+                }
+              },
+              { upsert: true }
+            ).catch(() => {
+            });
+          }
+        }
         if (Array.isArray(legacyDoc.patients) && legacyDoc.patients.length > 0) {
           for (const rawPat of legacyDoc.patients) {
-            const patId = String(rawPat.id || rawPat._id || generateId("pat"));
-            const exists = await PatientModel.findOne({ $or: [{ id: patId }, { phone: rawPat.phone }] });
+            const normalized = normalizePatientRecord(rawPat);
+            const matchFilter = [{ id: normalized.id }];
+            if (normalized.phone) matchFilter.push({ phone: normalized.phone });
+            const exists = await PatientModel.findOne({ $or: matchFilter }).lean();
             if (!exists) {
-              await PatientModel.create({
-                ...rawPat,
-                id: patId,
-                dentalChart: migrateUniversalToFdi(rawPat.dentalChart || {})
+              await PatientModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping patient "${normalized.id}":`, err.message);
               });
             }
           }
         }
         if (Array.isArray(legacyDoc.bookings) && legacyDoc.bookings.length > 0) {
           for (const rawBk of legacyDoc.bookings) {
-            const bkId = String(rawBk.id || rawBk._id || generateId("bk"));
-            const exists = await BookingModel.findOne({ $or: [{ id: bkId }, { trackingCode: rawBk.trackingCode }] });
+            const normalized = normalizeBookingRecord(rawBk);
+            const exists = await BookingModel.findOne({
+              $or: [{ id: normalized.id }, { trackingCode: normalized.trackingCode }]
+            }).lean();
             if (!exists) {
-              await BookingModel.create({ ...rawBk, id: bkId });
+              await BookingModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping booking "${normalized.id}":`, err.message);
+              });
+            } else if (firstRunV2 && (!exists.dateIso || String(exists.dateIso).startsWith("140"))) {
+              await BookingModel.updateOne(
+                { id: exists.id },
+                {
+                  $set: {
+                    dateIso: normalized.dateIso,
+                    trackingCode: normalized.trackingCode,
+                    adminNote: normalized.adminNote ?? exists.adminNote
+                  }
+                }
+              ).catch(() => {
+              });
             }
           }
         }
         if (Array.isArray(legacyDoc.transactions) && legacyDoc.transactions.length > 0) {
           for (const rawTx of legacyDoc.transactions) {
-            const txId = String(rawTx.id || rawTx._id || generateId("tx"));
-            const exists = await TransactionModel.findOne({ id: txId });
+            const normalized = normalizeTransactionRecord(rawTx);
+            const exists = await TransactionModel.findOne({ id: normalized.id }).lean();
             if (!exists) {
-              await TransactionModel.create({ ...rawTx, id: txId });
+              await TransactionModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping tx "${normalized.id}":`, err.message);
+              });
             }
           }
         }
         if (Array.isArray(legacyDoc.invoices) && legacyDoc.invoices.length > 0) {
           for (const rawInv of legacyDoc.invoices) {
-            const invId = String(rawInv.id || rawInv._id || generateId("inv"));
-            const exists = await InvoiceModel.findOne({ id: invId });
+            const invObj = rawInv;
+            const invId = String(invObj.id || invObj._id || generateId("inv"));
+            const exists = await InvoiceModel.findOne({ id: invId }).lean();
             if (!exists) {
-              await InvoiceModel.create({ ...rawInv, id: invId });
+              await InvoiceModel.create({ ...invObj, id: invId, patientId: String(invObj.patientId || "") }).catch(
+                () => {
+                }
+              );
             }
           }
         }
         if (Array.isArray(legacyDoc.messages) && legacyDoc.messages.length > 0) {
           for (const rawMsg of legacyDoc.messages) {
-            const msgId = String(rawMsg.id || rawMsg._id || generateId("msg"));
-            const exists = await ContactMessageModel.findOne({ id: msgId });
+            const msgObj = rawMsg;
+            const msgId = String(msgObj.id || msgObj._id || generateId("msg"));
+            const exists = await ContactMessageModel.findOne({ id: msgId }).lean();
             if (!exists) {
-              await ContactMessageModel.create({ ...rawMsg, id: msgId });
+              const rawStatus = String(msgObj.status || "unread");
+              const status = rawStatus === "replied" ? "read" : rawStatus === "archived" ? "archived" : "unread";
+              await ContactMessageModel.create({
+                id: msgId,
+                name: String(msgObj.name || "\u06A9\u0627\u0631\u0628\u0631"),
+                phone: String(msgObj.phone || ""),
+                ...msgObj.email ? { email: String(msgObj.email) } : {},
+                subject: String(msgObj.subject || "\u067E\u06CC\u0627\u0645 \u0627\u0632 \u0641\u0631\u0645 \u062A\u0645\u0627\u0633"),
+                message: String(msgObj.message || ""),
+                status,
+                ...msgObj.adminReply ? { adminReply: String(msgObj.adminReply) } : {},
+                createdAt: parseFlexibleDateToIsoTimestamp(msgObj.createdAt ?? msgObj.date)
+              }).catch(() => {
+              });
             }
           }
         }
         if (Array.isArray(legacyDoc.services) && legacyDoc.services.length > 0) {
-          for (const srv of legacyDoc.services) {
-            const srvId = String(srv.id || srv._id || generateId("srv"));
-            const exists = await ServiceModel.findOne({ $or: [{ id: srvId }, { slug: srv.slug }] });
+          for (let i = 0; i < legacyDoc.services.length; i++) {
+            const normalized = normalizeServiceRecord(legacyDoc.services[i], i);
+            const exists = await ServiceModel.findOne({
+              $or: [{ id: normalized.id }, { slug: normalized.slug }]
+            }).lean();
             if (!exists) {
-              await ServiceModel.create({ ...srv, id: srvId });
+              await ServiceModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping service "${normalized.id}":`, err.message);
+              });
             }
           }
         }
         if (Array.isArray(legacyDoc.doctors) && legacyDoc.doctors.length > 0) {
-          for (const doc of legacyDoc.doctors) {
-            const docId = String(doc.id || doc._id || generateId("doc"));
-            const exists = await DoctorModel.findOne({ $or: [{ id: docId }, { slug: doc.slug }] });
+          for (const rawDoc of legacyDoc.doctors) {
+            const normalized = normalizeDoctorRecord(rawDoc);
+            const exists = await DoctorModel.findOne({
+              $or: [{ id: normalized.id }, { slug: normalized.slug }]
+            }).lean();
             if (!exists) {
-              await DoctorModel.create({ ...doc, id: docId });
+              await DoctorModel.create(normalized).catch(() => {
+              });
             }
           }
         }
         const articlesArray = legacyDoc.articles || legacyDoc.blogPosts;
         if (Array.isArray(articlesArray) && articlesArray.length > 0) {
-          for (const art of articlesArray) {
-            const artId = String(art.id || art._id || generateId("art"));
-            const artTitle = art.title || "";
-            const exists = await ArticleModel.findOne({ $or: [{ id: artId }, { title: artTitle }] });
+          for (const rawArt of articlesArray) {
+            const normalized = normalizeArticleRecord(rawArt);
+            const exists = await ArticleModel.findOne({
+              $or: [{ id: normalized.id }, { title: normalized.title }]
+            }).lean();
             if (!exists) {
-              await ArticleModel.create({
-                id: artId,
-                slug: art.slug || `article-${artId}`,
-                title: artTitle,
-                excerpt: art.excerpt || "",
-                category: art.category || "\u0639\u0645\u0648\u0645\u06CC",
-                tags: art.tags || [],
-                coverImage: art.imageUrl || art.coverImage || "/images/blog-implant.svg",
-                readTimeMinutes: typeof art.readTime === "string" ? parseInt(art.readTime) || 5 : art.readTimeMinutes || 5,
-                status: "published",
-                publishedAt: art.date ? (/* @__PURE__ */ new Date()).toISOString() : art.publishedAt || (/* @__PURE__ */ new Date()).toISOString(),
-                authorName: art.authorName || "\u062F\u06A9\u062A\u0631 \u0645\u062E\u062A\u0627\u0631\u06CC",
-                content: art.content || ""
+              await ArticleModel.create(normalized).catch((err) => {
+                console.warn(`[DentFlow Migration] Skipping article "${normalized.id}":`, err.message);
+              });
+            } else if (firstRunV2) {
+              await ArticleModel.updateOne(
+                { id: exists.id },
+                {
+                  $set: {
+                    publishedAt: normalized.publishedAt,
+                    readTimeMinutes: normalized.readTimeMinutes
+                  }
+                }
+              ).catch(() => {
               });
             }
           }
         }
         if (Array.isArray(legacyDoc.gallery) && legacyDoc.gallery.length > 0) {
-          for (const gal of legacyDoc.gallery) {
+          for (const rawGal of legacyDoc.gallery) {
+            const gal = rawGal;
             const galId = String(gal.id || gal._id || generateId("gal"));
-            const exists = await GalleryCaseModel.findOne({ id: galId });
+            const exists = await GalleryCaseModel.findOne({ id: galId }).lean();
             if (!exists) {
-              await GalleryCaseModel.create({ ...gal, id: galId });
+              await GalleryCaseModel.create({
+                ...gal,
+                id: galId,
+                patientConsentConfirmed: Boolean(gal.patientConsentConfirmed ?? true),
+                isDemo: Boolean(gal.isDemo ?? false),
+                published: Boolean(gal.published ?? true)
+              }).catch(() => {
+              });
             }
           }
         }
         if (Array.isArray(legacyDoc.testimonials) && legacyDoc.testimonials.length > 0) {
-          for (const rev of legacyDoc.testimonials) {
+          for (const rawRev of legacyDoc.testimonials) {
+            const rev = rawRev;
             const revId = String(rev.id || rev._id || generateId("rev"));
-            const exists = await TestimonialModel.findOne({ id: revId });
+            const exists = await TestimonialModel.findOne({ id: revId }).lean();
             if (!exists) {
-              await TestimonialModel.create({ ...rev, id: revId });
+              const statusRaw = String(rev.status || "approved");
+              const status = statusRaw === "pending" || statusRaw === "rejected" ? statusRaw : "approved";
+              await TestimonialModel.create({
+                id: revId,
+                name: String(rev.name || "\u0628\u06CC\u0645\u0627\u0631"),
+                treatment: String(rev.treatment || "\u062F\u0631\u0645\u0627\u0646 \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC"),
+                rating: Number(rev.rating) || 5,
+                comment: String(rev.comment || ""),
+                status,
+                showOnHome: typeof rev.showOnHome === "boolean" ? rev.showOnHome : status === "approved",
+                isDemo: Boolean(rev.isDemo ?? false),
+                createdAt: parseFlexibleDateToIsoTimestamp(rev.createdAt ?? rev.date)
+              }).catch(() => {
+              });
             }
           }
         }
         if (Array.isArray(legacyDoc.faqs) && legacyDoc.faqs.length > 0) {
-          for (const faq of legacyDoc.faqs) {
+          for (let i = 0; i < legacyDoc.faqs.length; i++) {
+            const faq = legacyDoc.faqs[i];
             const faqId = String(faq.id || faq._id || generateId("faq"));
-            const exists = await FaqModel.findOne({ id: faqId });
+            const exists = await FaqModel.findOne({ id: faqId }).lean();
             if (!exists) {
-              await FaqModel.create({ ...faq, id: faqId });
+              await FaqModel.create({
+                id: faqId,
+                question: String(faq.question || ""),
+                answer: String(faq.answer || ""),
+                category: String(faq.category || "\u0639\u0645\u0648\u0645\u06CC"),
+                order: typeof faq.order === "number" ? faq.order : i + 1,
+                active: faq.active !== false
+              }).catch(() => {
+              });
             }
           }
         }
-        if (legacyDoc.siteSettings) {
+        const rawSiteCfg = legacyDoc.siteSettings || legacyDoc.clinicConfig;
+        if (rawSiteCfg && firstRunV2) {
+          const normalizedSite = normalizeSiteSettingsRecord(rawSiteCfg);
           await ConfigModel.updateOne(
             { key: "siteSettings" },
-            { $setOnInsert: { key: "siteSettings", value: legacyDoc.siteSettings } },
+            { $set: { key: "siteSettings", value: normalizedSite } },
+            { upsert: true }
+          );
+        } else if (rawSiteCfg) {
+          const normalizedSite = normalizeSiteSettingsRecord(rawSiteCfg);
+          await ConfigModel.updateOne(
+            { key: "siteSettings" },
+            { $setOnInsert: { key: "siteSettings", value: normalizedSite } },
             { upsert: true }
           );
         }
-        if (legacyDoc.aiSettings) {
+        const rawAiCfg = legacyDoc.aiSettings || legacyDoc.aiConfig;
+        if (rawAiCfg && firstRunV2) {
+          const normalizedAi = normalizeAiSettingsRecord(rawAiCfg);
           await ConfigModel.updateOne(
             { key: "aiSettings" },
-            { $setOnInsert: { key: "aiSettings", value: legacyDoc.aiSettings } },
+            { $set: { key: "aiSettings", value: normalizedAi } },
+            { upsert: true }
+          );
+        } else if (rawAiCfg) {
+          const normalizedAi = normalizeAiSettingsRecord(rawAiCfg);
+          await ConfigModel.updateOne(
+            { key: "aiSettings" },
+            { $setOnInsert: { key: "aiSettings", value: normalizedAi } },
             { upsert: true }
           );
         }
@@ -2235,6 +2773,14 @@ async function migrateLegacyDataIfPresent() {
             { $setOnInsert: { key: "scheduleSettings", value: legacyDoc.scheduleSettings } },
             { upsert: true }
           );
+        }
+        if (firstRunV2) {
+          await ConfigModel.updateOne(
+            { key: "_legacy_v2_migrated" },
+            { $set: { key: "_legacy_v2_migrated", value: { migratedAt: (/* @__PURE__ */ new Date()).toISOString() } } },
+            { upsert: true }
+          ).catch(() => {
+          });
         }
         console.log(`[DentFlow Migration] Migration from "${legacyCol.name}" completed successfully.`);
       }
@@ -2262,16 +2808,25 @@ async function ensureSeeded() {
     return;
   }
   if (!mem.seeded) {
-    const admin = await createInitialAdminUser();
-    mem.staffUsers = [admin];
-    mem.seeded = true;
+    if (!globalForStore.__dentflowMemSeedPromise) {
+      globalForStore.__dentflowMemSeedPromise = (async () => {
+        const admin = await createInitialAdminUser();
+        if (mem.staffUsers.length === 0) {
+          mem.staffUsers = [admin];
+        }
+        mem.seeded = true;
+      })().finally(() => {
+        globalForStore.__dentflowMemSeedPromise = void 0;
+      });
+    }
+    await globalForStore.__dentflowMemSeedPromise;
   }
 }
 async function getSiteSettings() {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ConfigModel.findOne({ key: "siteSettings" }).lean();
-    if (doc?.value) return doc.value;
+    if (doc?.value) return normalizeSiteSettingsRecord(doc.value);
   }
   return mem.siteSettings;
 }
@@ -2288,7 +2843,7 @@ async function getAiSettings() {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ConfigModel.findOne({ key: "aiSettings" }).lean();
-    if (doc?.value) return doc.value;
+    if (doc?.value) return normalizeAiSettingsRecord(doc.value);
   }
   return mem.aiSettings;
 }
@@ -2305,7 +2860,7 @@ async function getScheduleSettings() {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ConfigModel.findOne({ key: "scheduleSettings" }).lean();
-    if (doc?.value) return doc.value;
+    if (doc?.value) return { ...DEFAULT_SCHEDULE_SETTINGS, ...doc.value };
   }
   return mem.scheduleSettings;
 }
@@ -2382,9 +2937,9 @@ async function deleteStaffUser(id) {
 async function listServices(onlyActive = false) {
   await ensureSeeded();
   if (isDbConnected()) {
-    const filter = onlyActive ? { active: true } : {};
+    const filter = onlyActive ? { active: { $ne: false } } : {};
     const docs = await ServiceModel.find(filter).sort({ order: 1 }).lean();
-    return docs.map((d) => stripMongoFields(d));
+    return docs.map((d, i) => normalizeServiceRecord(d, i));
   }
   return mem.services.filter((s) => !onlyActive || s.active).slice().sort((a, b) => a.order - b.order);
 }
@@ -2392,7 +2947,7 @@ async function getServiceBySlugOrId(slugOrId) {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ServiceModel.findOne({ $or: [{ slug: slugOrId }, { id: slugOrId }] }).lean();
-    return doc ? stripMongoFields(doc) : null;
+    return doc ? normalizeServiceRecord(doc) : null;
   }
   return mem.services.find((s) => s.slug === slugOrId || s.id === slugOrId) ?? null;
 }
@@ -2435,9 +2990,9 @@ async function reorderServices(orderedIds) {
 async function listDoctors(onlyActive = false) {
   await ensureSeeded();
   if (isDbConnected()) {
-    const filter = onlyActive ? { active: true } : {};
+    const filter = onlyActive ? { active: { $ne: false } } : {};
     const docs = await DoctorModel.find(filter).lean();
-    return docs.map((d) => stripMongoFields(d));
+    return docs.map((d) => normalizeDoctorRecord(d));
   }
   return mem.doctors.filter((d) => !onlyActive || d.active);
 }
@@ -2445,7 +3000,7 @@ async function getDoctorBySlugOrId(slugOrId) {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await DoctorModel.findOne({ $or: [{ slug: slugOrId }, { id: slugOrId }] }).lean();
-    return doc ? stripMongoFields(doc) : null;
+    return doc ? normalizeDoctorRecord(doc) : null;
   }
   return mem.doctors.find((d) => d.slug === slugOrId || d.id === slugOrId) ?? null;
 }
@@ -2476,7 +3031,7 @@ async function listBookings() {
   await ensureSeeded();
   if (isDbConnected()) {
     const docs = await BookingModel.find({}).sort({ dateIso: -1, timeSlot: 1 }).lean();
-    return docs.map((d) => stripMongoFields(d));
+    return docs.map((d) => normalizeBookingRecord(d));
   }
   return mem.bookings.slice().sort((a, b) => b.dateIso.localeCompare(a.dateIso));
 }
@@ -2484,7 +3039,7 @@ async function listBookingsForDay(dateIso) {
   await ensureSeeded();
   if (isDbConnected()) {
     const docs = await BookingModel.find({ dateIso }).lean();
-    return docs.map((d) => stripMongoFields(d));
+    return docs.map((d) => normalizeBookingRecord(d));
   }
   return mem.bookings.filter((b) => b.dateIso === dateIso);
 }
@@ -2493,7 +3048,7 @@ async function findBookingByTrackingAndPhone(trackingCode, phone) {
   const normalizedCode = trackingCode.trim().toUpperCase();
   if (isDbConnected()) {
     const doc = await BookingModel.findOne({ trackingCode: normalizedCode, phone }).lean();
-    return doc ? stripMongoFields(doc) : null;
+    return doc ? normalizeBookingRecord(doc) : null;
   }
   return mem.bookings.find((b) => b.trackingCode === normalizedCode && b.phone === phone) ?? null;
 }
@@ -2501,15 +3056,19 @@ async function findBookingById(id) {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await BookingModel.findOne({ id }).lean();
-    return doc ? stripMongoFields(doc) : null;
+    return doc ? normalizeBookingRecord(doc) : null;
   }
   return mem.bookings.find((b) => b.id === id) ?? null;
 }
 async function createBookingAtomic(input) {
   await ensureSeeded();
   const trackingCode = `DF-${Math.floor(1e5 + Math.random() * 9e5)}`;
+  const cleanNat = typeof input.nationalId === "string" && input.nationalId.trim() ? input.nationalId.trim() : void 0;
+  const slotKey = buildBookingSlotKey(input.doctorId, input.dateIso, input.timeSlot, input.status);
   const item = {
     ...input,
+    ...cleanNat ? { nationalId: cleanNat } : { nationalId: void 0 },
+    ...slotKey ? { slotKey } : {},
     id: generateId("bk"),
     trackingCode,
     createdAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -2537,9 +3096,22 @@ async function createBookingAtomic(input) {
 async function updateBooking(id, patch) {
   await ensureSeeded();
   if (isDbConnected()) {
+    const existing = await BookingModel.findOne({ id }).lean();
+    if (!existing) return null;
+    const nextDoctor = patch.doctorId ?? existing.doctorId;
+    const nextDate = patch.dateIso ?? existing.dateIso;
+    const nextSlot = patch.timeSlot ?? existing.timeSlot;
+    const nextStatus = patch.status ?? existing.status;
+    const nextSlotKey = buildBookingSlotKey(nextDoctor, nextDate, nextSlot, nextStatus);
+    const updateOps = { $set: { ...patch } };
+    if (nextSlotKey) {
+      updateOps.$set.slotKey = nextSlotKey;
+    } else {
+      updateOps.$unset = { slotKey: 1 };
+    }
     try {
-      const updated = await BookingModel.findOneAndUpdate({ id }, { $set: patch }, { new: true }).lean();
-      return updated ? stripMongoFields(updated) : null;
+      const updated = await BookingModel.findOneAndUpdate({ id }, updateOps, { new: true }).lean();
+      return updated ? normalizeBookingRecord(updated) : null;
     } catch (err) {
       if (err.code === 11e3) {
         throw new AppError(409, "SLOT_TAKEN", "\u0633\u0627\u0639\u062A \u0627\u0646\u062A\u062E\u0627\u0628\u200C\u0634\u062F\u0647 \u0642\u0628\u0644\u0627\u064B \u0631\u0632\u0631\u0648 \u0634\u062F\u0647 \u0627\u0633\u062A.");
@@ -2571,43 +3143,39 @@ async function deleteBooking(id) {
   mem.bookings = mem.bookings.filter((b) => b.id !== id);
   return mem.bookings.length < before;
 }
-function normalizePatientChart(patient) {
-  return {
-    ...patient,
-    dentalChart: migrateUniversalToFdi(patient.dentalChart)
-  };
-}
 async function listPatients() {
   await ensureSeeded();
   if (isDbConnected()) {
     const docs = await PatientModel.find({}).sort({ createdAt: -1 }).lean();
-    return docs.map((d) => normalizePatientChart(stripMongoFields(d)));
+    return docs.map((d) => normalizePatientRecord(d));
   }
-  return mem.patients.map(normalizePatientChart);
+  return mem.patients.map((p) => normalizePatientRecord(p));
 }
 async function findPatientById(id) {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await PatientModel.findOne({ id }).lean();
-    return doc ? normalizePatientChart(stripMongoFields(doc)) : null;
+    return doc ? normalizePatientRecord(doc) : null;
   }
   const found = mem.patients.find((p) => p.id === id);
-  return found ? normalizePatientChart(found) : null;
+  return found ? normalizePatientRecord(found) : null;
 }
 async function findPatientByIdentifier(identifier) {
   await ensureSeeded();
   const clean = identifier.trim();
   if (isDbConnected()) {
     const doc = await PatientModel.findOne({ $or: [{ nationalId: clean }, { phone: clean }] }).lean();
-    return doc ? normalizePatientChart(stripMongoFields(doc)) : null;
+    return doc ? normalizePatientRecord(doc) : null;
   }
   const found = mem.patients.find((p) => p.nationalId === clean || p.phone === clean);
-  return found ? normalizePatientChart(found) : null;
+  return found ? normalizePatientRecord(found) : null;
 }
 async function createPatient(data) {
   await ensureSeeded();
+  const cleanNat = typeof data.nationalId === "string" && data.nationalId.trim() ? data.nationalId.trim() : void 0;
   const patient = {
     ...data,
+    nationalId: cleanNat,
     id: generateId("pat"),
     dentalChart: {},
     treatmentPlan: [],
@@ -2618,8 +3186,15 @@ async function createPatient(data) {
     createdAt: (/* @__PURE__ */ new Date()).toISOString()
   };
   if (isDbConnected()) {
-    await PatientModel.create(patient);
-    return patient;
+    try {
+      await PatientModel.create(patient);
+      return patient;
+    } catch (err) {
+      if (err.code === 11e3) {
+        throw new AppError(409, "DUPLICATE_NATIONAL_ID", "\u0628\u06CC\u0645\u0627\u0631\u06CC \u0628\u0627 \u0627\u06CC\u0646 \u06A9\u062F \u0645\u0644\u06CC \u06CC\u0627 \u0634\u0646\u0627\u0633\u0647 \u0642\u0628\u0644\u0627\u064B \u062B\u0628\u062A \u0634\u062F\u0647 \u0627\u0633\u062A.");
+      }
+      throw err;
+    }
   }
   if (patient.nationalId && mem.patients.some((p) => p.nationalId === patient.nationalId)) {
     throw new AppError(409, "DUPLICATE_NATIONAL_ID", "\u0628\u06CC\u0645\u0627\u0631\u06CC \u0628\u0627 \u0627\u06CC\u0646 \u06A9\u062F \u0645\u0644\u06CC \u0642\u0628\u0644\u0627\u064B \u062B\u0628\u062A \u0634\u062F\u0647 \u0627\u0633\u062A.");
@@ -2630,13 +3205,26 @@ async function createPatient(data) {
 async function updatePatient(id, patch) {
   await ensureSeeded();
   if (isDbConnected()) {
-    const updated = await PatientModel.findOneAndUpdate({ id }, { $set: patch }, { new: true }).lean();
-    return updated ? normalizePatientChart(stripMongoFields(updated)) : null;
+    const setPatch = { ...patch };
+    const unsetPatch = {};
+    if ("nationalId" in setPatch) {
+      const cleanNat = typeof setPatch.nationalId === "string" ? setPatch.nationalId.trim() : "";
+      if (!cleanNat) {
+        delete setPatch.nationalId;
+        unsetPatch.nationalId = 1;
+      } else {
+        setPatch.nationalId = cleanNat;
+      }
+    }
+    const updateQuery = { $set: setPatch };
+    if (Object.keys(unsetPatch).length > 0) updateQuery.$unset = unsetPatch;
+    const updated = await PatientModel.findOneAndUpdate({ id }, updateQuery, { new: true }).lean();
+    return updated ? normalizePatientRecord(updated) : null;
   }
   const idx = mem.patients.findIndex((p) => p.id === id);
   if (idx === -1) return null;
   mem.patients[idx] = { ...mem.patients[idx], ...patch, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  return normalizePatientChart(mem.patients[idx]);
+  return normalizePatientRecord(mem.patients[idx]);
 }
 async function deletePatient(id) {
   await ensureSeeded();
@@ -2689,7 +3277,7 @@ async function listTransactions() {
   await ensureSeeded();
   if (isDbConnected()) {
     const docs = await TransactionModel.find({}).sort({ dateIso: -1, createdAt: -1 }).lean();
-    return docs.map((d) => stripMongoFields(d));
+    return docs.map((d) => normalizeTransactionRecord(d));
   }
   return mem.transactions.slice().sort((a, b) => b.dateIso.localeCompare(a.dateIso));
 }
@@ -2748,7 +3336,7 @@ async function listArticles(onlyPublished = false) {
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   if (isDbConnected()) {
     const docs = await ArticleModel.find({}).sort({ publishedAt: -1 }).lean();
-    const mapped = docs.map((d) => stripMongoFields(d));
+    const mapped = docs.map((d) => normalizeArticleRecord(d));
     if (!onlyPublished) return mapped;
     return mapped.filter((a) => a.status === "published" || a.status === "scheduled" && a.publishedAt <= nowIso);
   }
@@ -2947,15 +3535,31 @@ async function getImageAsset(fileName) {
   await ensureSeeded();
   if (isDbConnected()) {
     const doc = await ImageAssetModel.findOne({ fileName }).lean();
-    if (!doc) return null;
-    const rawData = doc.data;
-    const buf = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData.buffer);
-    return {
-      fileName: doc.fileName,
-      mimeType: doc.mimeType,
-      data: buf,
-      size: doc.size
-    };
+    if (doc) {
+      const rawData = doc.data;
+      const buf = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData.buffer);
+      return {
+        fileName: doc.fileName,
+        mimeType: doc.mimeType,
+        data: buf,
+        size: doc.size
+      };
+    }
+    if (mongoose18.connection.db) {
+      const legacyDoc = await mongoose18.connection.db.collection("uploaded_images").findOne({ $or: [{ fileName }, { filename: fileName }, { name: fileName }, { id: fileName }] }).catch(() => null);
+      if (legacyDoc && legacyDoc.data) {
+        const buf = Buffer.isBuffer(legacyDoc.data) ? legacyDoc.data : legacyDoc.data?.buffer ? Buffer.from(legacyDoc.data.buffer) : typeof legacyDoc.data === "string" ? Buffer.from(legacyDoc.data.replace(/^data:[^;]+;base64,/, ""), "base64") : null;
+        if (buf && buf.length > 0) {
+          return {
+            fileName,
+            mimeType: String(legacyDoc.mimeType || legacyDoc.contentType || "image/png"),
+            data: buf,
+            size: Number(legacyDoc.size || buf.length)
+          };
+        }
+      }
+    }
+    return null;
   }
   return mem.images.get(fileName) ?? null;
 }
@@ -4966,8 +5570,10 @@ patientRouter.post(
     if (booking.status === "cancelled" || booking.status === "completed") {
       throw new AppError(400, "INVALID_STATUS", "\u0627\u0645\u06A9\u0627\u0646 \u0644\u063A\u0648 \u0627\u06CC\u0646 \u0646\u0648\u0628\u062A \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F.");
     }
-    const appointmentDate = /* @__PURE__ */ new Date(`${booking.dateIso}T${booking.timeSlot}:00+03:30`);
-    const hoursDiff = (appointmentDate.getTime() - Date.now()) / (60 * 60 * 1e3);
+    const rawSlot = (booking.timeSlot || "").trim().toLowerCase();
+    const hhmm = /^\d{2}:\d{2}$/.test(rawSlot) ? rawSlot : rawSlot === "afternoon" ? "15:00" : rawSlot === "evening" ? "18:00" : "09:00";
+    const appointmentDate = /* @__PURE__ */ new Date(`${booking.dateIso}T${hhmm}:00+03:30`);
+    const hoursDiff = Number.isNaN(appointmentDate.getTime()) ? 0 : (appointmentDate.getTime() - Date.now()) / (60 * 60 * 1e3);
     if (hoursDiff < 24) {
       throw new AppError(400, "CANCEL_WINDOW_PASSED", "\u0644\u063A\u0648 \u0646\u0648\u0628\u062A \u062A\u0646\u0647\u0627 \u062A\u0627 \u06F2\u06F4 \u0633\u0627\u0639\u062A \u067E\u06CC\u0634 \u0627\u0632 \u0632\u0645\u0627\u0646 \u0646\u0648\u0628\u062A \u0627\u0645\u06A9\u0627\u0646\u200C\u067E\u0630\u06CC\u0631 \u0627\u0633\u062A.");
     }
@@ -5157,6 +5763,40 @@ publicRouter.get(
     res.json({ data: list });
   })
 );
+function createClinicFallbackDoctor(defaultSlotMinutes) {
+  const step = defaultSlotMinutes || 30;
+  return {
+    id: "any",
+    slug: "any",
+    fullName: "\u067E\u0630\u06CC\u0631\u0634 \u06A9\u0644\u06CC\u0646\u06CC\u06A9",
+    specialty: "\u0646\u0648\u0628\u062A \u0639\u0645\u0648\u0645\u06CC \u06A9\u0644\u06CC\u0646\u06CC\u06A9",
+    medicalCouncilNumber: "",
+    bio: "",
+    education: "",
+    experienceYears: 0,
+    avatarUrl: "",
+    serviceIds: [],
+    weeklySchedule: [
+      { dayOfWeek: 0, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 1, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 2, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 3, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 4, enabled: true, startTime: "09:00", endTime: "20:00", breakStart: "13:30", breakEnd: "14:30", slotDurationMinutes: step },
+      { dayOfWeek: 5, enabled: true, startTime: "09:00", endTime: "15:00", slotDurationMinutes: step },
+      { dayOfWeek: 6, enabled: false, startTime: "09:00", endTime: "13:00", slotDurationMinutes: step }
+    ],
+    daysOff: [],
+    active: true
+  };
+}
+function normalizeSlotTimeForCompare(timeSlot) {
+  const s = (timeSlot || "").trim().toLowerCase();
+  if (/^\d{2}:\d{2}$/.test(s)) return s;
+  if (s === "morning") return "09:00";
+  if (s === "afternoon") return "15:00";
+  if (s === "evening") return "18:00";
+  return "09:00";
+}
 publicRouter.get(
   "/public/availability",
   asyncHandler(async (req, res) => {
@@ -5179,6 +5819,17 @@ publicRouter.get(
       if (byService.length > 0) candidateDoctors = byService;
     }
     if (candidateDoctors.length === 0) {
+      if (!doctorId || doctorId === "any") {
+        const fallbackDoc = createClinicFallbackDoctor(scheduleSettings.defaultSlotDurationMinutes);
+        const availability = computeDayAvailability({
+          dateIso,
+          doctor: fallbackDoc,
+          scheduleSettings,
+          existingBookings
+        });
+        res.json({ data: { ...availability, resolvedDoctorId: "any" } });
+        return;
+      }
       throw new AppError(404, "DOCTOR_NOT_FOUND", "\u067E\u0632\u0634\u06A9 \u0641\u0639\u0627\u0644\u06CC \u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u062E\u062F\u0645\u062A \u06CC\u0627\u0641\u062A \u0646\u0634\u062F.");
     }
     if (doctorId && doctorId !== "any") {
@@ -5249,17 +5900,21 @@ publicRouter.post(
     }
     let chosenDoctor = doctors.find((d) => d.id === input.doctorId);
     if (input.doctorId === "any") {
-      const eligible = doctors.filter((d) => d.serviceIds.includes(service.id));
-      const pool = eligible.length > 0 ? eligible : doctors;
-      chosenDoctor = pool.find((doc) => {
-        const av = computeDayAvailability({
-          dateIso: input.dateIso,
-          doctor: doc,
-          scheduleSettings,
-          existingBookings
+      if (doctors.length === 0) {
+        chosenDoctor = createClinicFallbackDoctor(scheduleSettings.defaultSlotDurationMinutes);
+      } else {
+        const eligible = doctors.filter((d) => d.serviceIds.includes(service.id));
+        const pool = eligible.length > 0 ? eligible : doctors;
+        chosenDoctor = pool.find((doc) => {
+          const av = computeDayAvailability({
+            dateIso: input.dateIso,
+            doctor: doc,
+            scheduleSettings,
+            existingBookings
+          });
+          return av.slots.some((s) => s.time === input.timeSlot && s.available);
         });
-        return av.slots.some((s) => s.time === input.timeSlot && s.available);
-      });
+      }
     }
     if (!chosenDoctor) {
       throw new AppError(409, "SLOT_UNAVAILABLE", "\u062F\u0631 \u0627\u06CC\u0646 \u0632\u0645\u0627\u0646 \u067E\u0632\u0634\u06A9 \u0622\u0632\u0627\u062F\u06CC \u062F\u0631 \u062F\u0633\u062A\u0631\u0633 \u0646\u06CC\u0633\u062A.");
@@ -5320,13 +5975,13 @@ publicRouter.post(
     }
     const [service, doctor] = await Promise.all([
       getServiceBySlugOrId(booking.serviceId),
-      getDoctorBySlugOrId(booking.doctorId)
+      booking.doctorId === "any" ? Promise.resolve(null) : getDoctorBySlugOrId(booking.doctorId)
     ]);
     res.json({
       data: {
         ...booking,
         serviceTitle: service?.title || "\u062E\u062F\u0645\u062A \u062F\u0646\u062F\u0627\u0646\u067E\u0632\u0634\u06A9\u06CC",
-        doctorName: doctor?.fullName || "\u067E\u0632\u0634\u06A9 \u06A9\u0644\u06CC\u0646\u06CC\u06A9"
+        doctorName: doctor?.fullName || "\u067E\u0630\u06CC\u0631\u0634 \u06A9\u0644\u06CC\u0646\u06CC\u06A9"
       }
     });
   })
@@ -5346,8 +6001,9 @@ publicRouter.post(
     if (booking.status === "completed") {
       throw new AppError(400, "ALREADY_COMPLETED", "\u0627\u0645\u06A9\u0627\u0646 \u0644\u063A\u0648 \u0646\u0648\u0628\u062A \u0627\u0646\u062C\u0627\u0645\u200C\u0634\u062F\u0647 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F.");
     }
-    const appointmentDate = /* @__PURE__ */ new Date(`${booking.dateIso}T${booking.timeSlot}:00+03:30`);
-    const hoursDiff = (appointmentDate.getTime() - Date.now()) / (60 * 60 * 1e3);
+    const hhmm = normalizeSlotTimeForCompare(booking.timeSlot);
+    const appointmentDate = /* @__PURE__ */ new Date(`${booking.dateIso}T${hhmm}:00+03:30`);
+    const hoursDiff = Number.isNaN(appointmentDate.getTime()) ? 0 : (appointmentDate.getTime() - Date.now()) / (60 * 60 * 1e3);
     if (hoursDiff < 24) {
       throw new AppError(400, "CANCEL_WINDOW_PASSED", "\u0644\u063A\u0648 \u0622\u0646\u0644\u0627\u06CC\u0646 \u0646\u0648\u0628\u062A \u062A\u0646\u0647\u0627 \u062A\u0627 \u06F2\u06F4 \u0633\u0627\u0639\u062A \u067E\u06CC\u0634 \u0627\u0632 \u0632\u0645\u0627\u0646 \u0646\u0648\u0628\u062A \u0627\u0645\u06A9\u0627\u0646\u200C\u067E\u0630\u06CC\u0631 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u0628\u0627 \u067E\u0630\u06CC\u0631\u0634 \u062A\u0645\u0627\u0633 \u0628\u06AF\u06CC\u0631\u06CC\u062F.");
     }

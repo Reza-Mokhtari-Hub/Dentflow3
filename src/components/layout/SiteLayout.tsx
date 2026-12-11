@@ -305,22 +305,28 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">نشانی و دسترسی سریع</h3>
               <div className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
-                <p className="flex items-start gap-2 leading-relaxed">
-                  <MapPin className="h-4 w-4 shrink-0 mt-1 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                  <span>{settings?.address || "تهران، خیابان ولیعصر"}</span>
-                </p>
-                <p className="flex items-center gap-2 tabular-nums">
-                  <Phone className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                  <a href={`tel:${settings?.phoneRaw || "02122000000"}`} className="hover:text-teal-600">
-                    {toPersianDigits(settings?.phone || "۰۲۱-۲۲۰۰۰۰۰۰")}
-                  </a>
-                </p>
-                <p className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                  <a href={`mailto:${settings?.email || "info@dentflow.ir"}`} className="hover:text-teal-600">
-                    {settings?.email || "info@dentflow.ir"}
-                  </a>
-                </p>
+                {settings?.address ? (
+                  <p className="flex items-start gap-2 leading-relaxed">
+                    <MapPin className="h-4 w-4 shrink-0 mt-1 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                    <span>{settings.address}</span>
+                  </p>
+                ) : null}
+                {settings?.phone ? (
+                  <p className="flex items-center gap-2 tabular-nums">
+                    <Phone className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                    <a href={`tel:${settings.phoneRaw || settings.phone}`} className="hover:text-teal-600">
+                      {toPersianDigits(settings.phone)}
+                    </a>
+                  </p>
+                ) : null}
+                {settings?.email ? (
+                  <p className="flex items-center gap-2">
+                    <Mail className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                    <a href={`mailto:${settings.email}`} className="hover:text-teal-600">
+                      {settings.email}
+                    </a>
+                  </p>
+                ) : null}
               </div>
 
               <div className="pt-2 flex flex-wrap gap-2">

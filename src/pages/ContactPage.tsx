@@ -70,26 +70,30 @@ export default function ContactPage() {
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">راه‌های ارتباطی و نشانی</h2>
 
             <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300">
-              <div className="flex items-start gap-3">
-                <MapPin className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <div className="font-semibold text-slate-900 dark:text-white mb-0.5">نشانی کلینیک</div>
-                  <p className="leading-relaxed">{settings?.address || "تهران، خیابان ولیعصر"}</p>
+              {settings?.address ? (
+                <div className="flex items-start gap-3">
+                  <MapPin className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <div className="font-semibold text-slate-900 dark:text-white mb-0.5">نشانی کلینیک</div>
+                    <p className="leading-relaxed">{settings.address}</p>
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
-              <div className="flex items-start gap-3">
-                <Phone className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <div className="font-semibold text-slate-900 dark:text-white mb-0.5">تلفن پذیرش</div>
-                  <a
-                    href={`tel:${settings?.phoneRaw || "02122000000"}`}
-                    className="hover:text-teal-600 tabular-nums"
-                  >
-                    {toPersianDigits(settings?.phone || "۰۲۱-۲۲۰۰۰۰۰۰")}
-                  </a>
+              {settings?.phone ? (
+                <div className="flex items-start gap-3">
+                  <Phone className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <div className="font-semibold text-slate-900 dark:text-white mb-0.5">تلفن پذیرش</div>
+                    <a
+                      href={`tel:${settings.phoneRaw || settings.phone}`}
+                      className="hover:text-teal-600 tabular-nums"
+                    >
+                      {toPersianDigits(settings.phone)}
+                    </a>
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
               {settings?.emergencyPhone ? (
                 <div className="flex items-start gap-3">
@@ -101,15 +105,17 @@ export default function ContactPage() {
                 </div>
               ) : null}
 
-              <div className="flex items-start gap-3">
-                <Mail className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <div className="font-semibold text-slate-900 dark:text-white mb-0.5">پست الکترونیک</div>
-                  <a href={`mailto:${settings?.email || "info@dentflow.ir"}`} className="hover:text-teal-600">
-                    {settings?.email || "info@dentflow.ir"}
-                  </a>
+              {settings?.email ? (
+                <div className="flex items-start gap-3">
+                  <Mail className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <div className="font-semibold text-slate-900 dark:text-white mb-0.5">پست الکترونیک</div>
+                    <a href={`mailto:${settings.email}`} className="hover:text-teal-600">
+                      {settings.email}
+                    </a>
+                  </div>
                 </div>
-              </div>
+              ) : null}
             </div>
           </div>
 
@@ -255,7 +261,7 @@ export default function ContactPage() {
 
       <ClinicMap
         clinicName={settings?.clinicName || "کلینیک دندانپزشکی دنت‌فلو"}
-        address={settings?.address || "تهران، خیابان ولیعصر"}
+        address={settings?.address || ""}
         latitude={settings?.latitude ?? 35.7448}
         longitude={settings?.longitude ?? 51.4105}
       />

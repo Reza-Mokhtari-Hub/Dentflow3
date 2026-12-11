@@ -16,7 +16,7 @@ export interface PatientDoc {
   nationalId?: string;
   email?: string;
   age?: number;
-  gender: "female" | "male";
+  gender: "female" | "male" | "other";
   bloodType?: string;
   medicalHistory: MedicalHistory;
   dentalChart: DentalChartMap;
@@ -37,7 +37,7 @@ const patientSchema = new Schema<PatientDoc>(
     nationalId: { type: String, trim: true, unique: true, sparse: true, index: true },
     email: { type: String, trim: true, lowercase: true },
     age: { type: Number },
-    gender: { type: String, enum: ["female", "male"], default: "female" },
+    gender: { type: String, enum: ["female", "male", "other"], default: "female" },
     bloodType: { type: String, trim: true },
     medicalHistory: {
       type: Schema.Types.Mixed,

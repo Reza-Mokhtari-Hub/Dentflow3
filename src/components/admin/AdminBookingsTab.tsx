@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useClinic } from "../../context/ClinicContext";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../lib/api";
-import { normalizeIranianPhone, toPersianDigits } from "../../lib/format";
+import { formatTimeSlotLabel, normalizeIranianPhone, toPersianDigits } from "../../lib/format";
 import { formatIsoDateToJalali } from "../../lib/jalali";
 import { toast } from "../../lib/toast";
 import { bookingAdminCreateSchema, bookingAdminUpdateSchema } from "../../schemas";
@@ -528,7 +528,7 @@ export default function AdminBookingsTab({ role, doctorId, onOpenPatient }: Admi
                   </div>
 
                   <div className="text-xs sm:text-sm font-bold text-teal-700 dark:text-teal-400 tabular-nums shrink-0">
-                    {formatIsoDateToJalali(bk.dateIso)} — ساعت {toPersianDigits(bk.timeSlot)}
+                    {formatIsoDateToJalali(bk.dateIso)} — {formatTimeSlotLabel(bk.timeSlot)}
                   </div>
                 </div>
 

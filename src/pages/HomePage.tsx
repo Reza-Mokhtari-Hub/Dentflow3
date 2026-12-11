@@ -105,11 +105,15 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
             <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-              <p className="text-xs sm:text-sm font-medium text-teal-700 dark:text-teal-400 flex flex-wrap items-center gap-2">
-                <span>{toPersianDigits(siteSettings.heroBadgeText)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="text-slate-600 dark:text-slate-400">{toPersianDigits(siteSettings.heroRatingText)}</span>
-              </p>
+              {siteSettings.heroBadgeText || siteSettings.heroRatingText ? (
+                <p className="text-xs sm:text-sm font-medium text-teal-700 dark:text-teal-400 flex flex-wrap items-center gap-2">
+                  {siteSettings.heroBadgeText ? <span>{toPersianDigits(siteSettings.heroBadgeText)}</span> : null}
+                  {siteSettings.heroBadgeText && siteSettings.heroRatingText ? <span aria-hidden="true">·</span> : null}
+                  {siteSettings.heroRatingText ? (
+                    <span className="text-slate-600 dark:text-slate-400">{toPersianDigits(siteSettings.heroRatingText)}</span>
+                  ) : null}
+                </p>
+              ) : null}
 
               <h1 className="text-[clamp(2rem,3.6vw,3.15rem)] font-extrabold leading-[1.25] tracking-tight text-slate-900 dark:text-white text-balance">
                 {siteSettings.heroHeadline}
@@ -189,76 +193,78 @@ export default function HomePage() {
       </section>
 
       {/* Section 2: Core Dental Services Bento Grid */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-          <div className="space-y-2">
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-              خدمات تخصصی دندانپزشکی
-            </h2>
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-2xl">
-              تمامی خدمات با طرح درمان شفاف، برآورد هزینه پیش از شروع کار و امکان پرداخت اقساطی ارائه می‌شوند.
-            </p>
+      {featuredServices.length > 0 ? (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div className="space-y-2">
+              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+                خدمات تخصصی دندانپزشکی
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-2xl">
+                تمامی خدمات با طرح درمان شفاف، برآورد هزینه پیش از شروع کار و امکان پرداخت اقساطی ارائه می‌شوند.
+              </p>
+            </div>
+            <Link
+              to="/services"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap shrink-0"
+            >
+              <span>فهرست کامل خدمات</span>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
-          <Link
-            to="/services"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap shrink-0"
-          >
-            <span>فهرست کامل خدمات</span>
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {featuredServices.map((srv, index) => {
-            const num = toPersianDigits(String(index + 1).padStart(2, "0"));
-            const isFeaturedWide = index === 0;
-            return (
-              <Link
-                key={srv.id}
-                to={`/services/${srv.slug}`}
-                className={`group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] overflow-hidden hover:border-teal-500 dark:hover:border-teal-500 transition-colors flex flex-col ${
-                  isFeaturedWide ? "lg:col-span-2 lg:grid lg:grid-cols-12" : ""
-                }`}
-              >
-                <div className={`${isFeaturedWide ? "lg:col-span-5 h-56 lg:h-full" : "h-48"} overflow-hidden`}>
-                  <SmartImage
-                    src={srv.coverImage}
-                    alt={srv.title}
-                    fallbackTitle={srv.title}
-                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                  />
-                </div>
-                <div className={`p-6 flex flex-col justify-between gap-4 ${isFeaturedWide ? "lg:col-span-7" : "flex-1"}`}>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-mono tabular-nums">{num}.</span>
-                      <span className="inline-flex items-center gap-1.5 text-teal-700 dark:text-teal-400">
-                        <ServiceIcon name={srv.iconName} className="h-4 w-4" />
-                        <span className="tabular-nums">{toPersianDigits(srv.durationMinutes)} دقیقه</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {featuredServices.map((srv, index) => {
+              const num = toPersianDigits(String(index + 1).padStart(2, "0"));
+              const isFeaturedWide = index === 0 && featuredServices.length > 2;
+              return (
+                <Link
+                  key={srv.id}
+                  to={`/services/${srv.slug}`}
+                  className={`group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] overflow-hidden hover:border-teal-500 dark:hover:border-teal-500 transition-colors flex flex-col ${
+                    isFeaturedWide ? "lg:col-span-2 lg:grid lg:grid-cols-12" : ""
+                  }`}
+                >
+                  <div className={`${isFeaturedWide ? "lg:col-span-5 h-56 lg:h-full" : "h-48"} overflow-hidden`}>
+                    <SmartImage
+                      src={srv.coverImage}
+                      alt={srv.title}
+                      fallbackTitle={srv.title}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                    />
+                  </div>
+                  <div className={`p-6 flex flex-col justify-between gap-4 ${isFeaturedWide ? "lg:col-span-7" : "flex-1"}`}>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-mono tabular-nums">{num}.</span>
+                        <span className="inline-flex items-center gap-1.5 text-teal-700 dark:text-teal-400">
+                          <ServiceIcon name={srv.iconName} className="h-4 w-4" />
+                          <span className="tabular-nums">{toPersianDigits(srv.durationMinutes)} دقیقه</span>
+                        </span>
+                      </div>
+                      <h3 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors">
+                        {srv.title}
+                      </h3>
+                      <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                        {srv.shortDescription}
+                      </p>
+                    </div>
+                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-sm">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                        از {formatToman(srv.priceFrom)}
+                      </span>
+                      <span className="text-xs font-medium text-teal-700 dark:text-teal-400 inline-flex items-center gap-1">
+                        <span>جزئیات و مراحل</span>
+                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
                     </div>
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors">
-                      {srv.title}
-                    </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-                      {srv.shortDescription}
-                    </p>
                   </div>
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-sm">
-                    <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                      از {formatToman(srv.priceFrom)}
-                    </span>
-                    <span className="text-xs font-medium text-teal-700 dark:text-teal-400 inline-flex items-center gap-1">
-                      <span>جزئیات و مراحل</span>
-                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {/* Section 3: Clinical Standards & Doctors */}
       <section className="bg-white dark:bg-[#0b111c] border-y border-slate-200 dark:border-slate-800 py-16">
@@ -284,14 +290,16 @@ export default function HomePage() {
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
                 {siteSettings.sterilizationProtocol}
               </p>
-              <ul className="space-y-2.5">
-                {siteSettings.equipmentHighlights.slice(0, 4).map((item, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200">
-                    <Check className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0 mt-1" aria-hidden="true" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
+              {siteSettings.equipmentHighlights.length > 0 ? (
+                <ul className="space-y-2.5">
+                  {siteSettings.equipmentHighlights.slice(0, 4).map((item, i) => (
+                    <li key={i} className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200">
+                      <Check className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0 mt-1" aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               <div className="pt-2">
                 <Link
                   to="/about"
@@ -305,56 +313,58 @@ export default function HomePage() {
           </div>
 
           {/* Team of Doctors */}
-          <div className="space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 dark:text-white">پزشکان متخصص کلینیک</h2>
-                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                  پزشکان دارای پروانه معتبر نظام پزشکی و سابقه تخصصی در درمان‌های زیبایی، ایمپلنت و اندودانتیکس
-                </p>
-              </div>
-              <Link
-                to="/doctors"
-                className="text-sm font-semibold text-teal-700 dark:text-teal-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <span>مشاهده همه پزشکان</span>
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {doctors.map((doc) => (
+          {doctors.length > 0 ? (
+            <div className="space-y-8">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-bold text-slate-900 dark:text-white">پزشکان متخصص کلینیک</h2>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                    پزشکان دارای پروانه معتبر نظام پزشکی و سابقه تخصصی در درمان‌های زیبایی، ایمپلنت و اندودانتیکس
+                  </p>
+                </div>
                 <Link
-                  key={doc.id}
-                  to={`/doctors/${doc.slug}`}
-                  className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#fafbfc] dark:bg-[#0f172a] p-5 flex flex-col sm:flex-row gap-5 hover:border-teal-500 transition-colors"
+                  to="/doctors"
+                  className="text-sm font-semibold text-teal-700 dark:text-teal-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  <div className="w-full sm:w-32 h-44 sm:h-36 rounded-xl overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700">
-                    <SmartImage
-                      src={doc.avatarUrl}
-                      alt={doc.fullName}
-                      fallbackTitle={doc.fullName}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="flex flex-col justify-between flex-1 space-y-2">
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors">
-                        {doc.fullName}
-                      </h3>
-                      <p className="text-sm text-teal-700 dark:text-teal-400 font-medium mt-0.5">{doc.specialty}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
-                        شماره نظام پزشکی: {toPersianDigits(doc.medicalCouncilNumber)} · {toPersianDigits(doc.experienceYears)} سال سابقه
+                  <span>مشاهده همه پزشکان</span>
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {doctors.map((doc) => (
+                  <Link
+                    key={doc.id}
+                    to={`/doctors/${doc.slug}`}
+                    className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#fafbfc] dark:bg-[#0f172a] p-5 flex flex-col sm:flex-row gap-5 hover:border-teal-500 transition-colors"
+                  >
+                    <div className="w-full sm:w-32 h-44 sm:h-36 rounded-xl overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700">
+                      <SmartImage
+                        src={doc.avatarUrl}
+                        alt={doc.fullName}
+                        fallbackTitle={doc.fullName}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex flex-col justify-between flex-1 space-y-2">
+                      <div>
+                        <h3 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors">
+                          {doc.fullName}
+                        </h3>
+                        <p className="text-sm text-teal-700 dark:text-teal-400 font-medium mt-0.5">{doc.specialty}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
+                          شماره نظام پزشکی: {toPersianDigits(doc.medicalCouncilNumber)} · {toPersianDigits(doc.experienceYears)} سال سابقه
+                        </p>
+                      </div>
+                      <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                        {doc.bio}
                       </p>
                     </div>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                      {doc.bio}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </section>
 
@@ -454,28 +464,30 @@ export default function HomePage() {
             </form>
           ) : null}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {homeTestimonials.map((item) => (
-              <div
-                key={item.id}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-6 space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1 text-amber-500" aria-label={`امتیاز ${item.rating} از ۵`}>
-                    {Array.from({ length: item.rating }).map((_, idx) => (
-                      <Star key={idx} className="h-4 w-4 fill-current" aria-hidden="true" />
-                    ))}
+          {homeTestimonials.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {homeTestimonials.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-6 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1 text-amber-500" aria-label={`امتیاز ${item.rating} از ۵`}>
+                      {Array.from({ length: item.rating }).map((_, idx) => (
+                        <Star key={idx} className="h-4 w-4 fill-current" aria-hidden="true" />
+                      ))}
+                    </div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      {item.treatment}
+                      {item.isDemo ? " · نمونه نمایشی" : ""}
+                    </span>
                   </div>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {item.treatment}
-                    {item.isDemo ? " · نمونه نمایشی" : ""}
-                  </span>
+                  <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{item.comment}</p>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white pt-1">{item.name}</div>
                 </div>
-                <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{item.comment}</p>
-                <div className="text-sm font-semibold text-slate-900 dark:text-white pt-1">{item.name}</div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : null}
         </div>
       </section>
 

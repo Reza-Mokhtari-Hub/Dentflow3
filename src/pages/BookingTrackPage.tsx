@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle, Calendar, CheckCircle2, Clock, Loader2, Search, XCircle } from "lucide-react";
 import Link from "../components/common/Link";
 import { apiPost } from "../lib/api";
-import { normalizeIranianPhone, toPersianDigits } from "../lib/format";
+import { formatTimeSlotLabel, normalizeIranianPhone } from "../lib/format";
 import { formatDateToJalaliString } from "../lib/jalali";
 import { useRouter } from "../lib/router";
 import { toast } from "../lib/toast";
@@ -192,8 +192,8 @@ export default function BookingTrackPage() {
             <div>
               <span className="text-xs text-slate-500 dark:text-slate-400 block">تاریخ و ساعت</span>
               <span className="font-semibold text-teal-700 dark:text-teal-400 tabular-nums">
-                {toPersianDigits(formatDateToJalaliString(new Date(`${booking.dateIso}T12:00:00Z`)))} —{" "}
-                {toPersianDigits(booking.timeSlot)}
+                {formatDateToJalaliString(new Date(`${booking.dateIso}T12:00:00Z`))} —{" "}
+                {formatTimeSlotLabel(booking.timeSlot)}
               </span>
             </div>
           </div>

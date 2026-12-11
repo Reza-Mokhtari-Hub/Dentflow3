@@ -24,7 +24,7 @@ import {
 } from "recharts";
 import { useClinic } from "../../context/ClinicContext";
 import { apiGet } from "../../lib/api";
-import { formatToman, toPersianDigits } from "../../lib/format";
+import { formatTimeSlotLabel, formatToman, toPersianDigits } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import type { BookingStatus, DashboardStats, StaffRole } from "../../types";
 
@@ -343,7 +343,7 @@ export default function AdminDashboardTab({ role, onNavigateTab }: AdminDashboar
                     {BOOKING_STATUS_LABEL[bk.status]}
                   </span>
                   <span className="font-bold text-teal-700 dark:text-teal-400 tabular-nums">
-                    ساعت {toPersianDigits(bk.timeSlot)}
+                    {formatTimeSlotLabel(bk.timeSlot)}
                   </span>
                 </div>
               </div>
